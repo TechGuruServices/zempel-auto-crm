@@ -1,9 +1,11 @@
-var head = document.getElementsByTagName("head")[0];
-
-for (const weight of ["regular", "thin", "light", "bold", "fill", "duotone"]) {
-  var link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.type = "text/css";
-  link.href = `https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/${weight}/style.css`;
-  head.appendChild(link);
-}
+/* Phosphor icons are self-hosted as a subset stylesheet (phosphor.css,
+ * regular+bold glyphs used by this app, fonts embedded). This legacy loader
+ * previously pulled all six weights from jsDelivr; it now loads the local
+ * subset only, and is kept for any page that still references it. */
+(function () {
+  var link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.type = 'text/css';
+  link.href = '/assets/phosphor.css?v=3.7.15';
+  document.head.appendChild(link);
+})();

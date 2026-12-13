@@ -1,1 +1,173 @@
-const RockAutoUI=(()=>{"use strict";function t(t,e={},n=[]){const o=document.createElement(t);for(const[t,n]of Object.entries(e))"className"===t?o.className=n:"textContent"===t?o.textContent=n:t.startsWith("on")?o.addEventListener(t.slice(2).toLowerCase(),n):o.setAttribute(t,n);for(const t of n)"string"==typeof t?o.appendChild(document.createTextNode(t)):t&&o.appendChild(t);return o}function e(e,o,a){e.innerHTML="";const r=t("div",{className:"rockauto-empty",id:"rockauto-empty"},[t("p",{textContent:o||"No results found."})]);e.appendChild(r),a&&e.insertBefore(n(a),e.firstChild)}function n(e){return t("div",{className:"rockauto-notice",id:"rockauto-notice",role:"status"},[t("strong",{textContent:"ℹ "}),t("span",{textContent:e})])}function o(t,e){e&&e.notice&&t&&!t.querySelector("#rockauto-notice")&&t.insertBefore(n(e.notice),t.firstChild)}return Object.freeze({el:t,showLoading:function(e){e.innerHTML="";const n=t("div",{className:"rockauto-loading",id:"rockauto-loading"},[t("div",{className:"rockauto-spinner"}),t("p",{textContent:"Loading RockAuto data..."})]);e.appendChild(n)},showError:function(e,n){e.innerHTML="";const o=t("div",{className:"rockauto-error",id:"rockauto-error",role:"alert"},[t("p",{textContent:`⚠ ${n}`}),t("button",{textContent:"Retry",id:"rockauto-retry-btn",className:"rockauto-retry-btn"})]);e.appendChild(o)},showEmpty:e,renderNoticeBanner:n,addNotice:o,renderMakes:function(n,o){if(n.innerHTML="",!o||!o.length)return void e(n,"No makes available.");const a=t("ul",{className:"rockauto-makes-list",id:"rockauto-makes-list"});for(const e of o)a.appendChild(t("li",{className:"rockauto-make-item","data-make":e},[t("button",{textContent:e,className:"rockauto-make-btn",id:`rockauto-make-${e.toLowerCase().replace(/\s+/g,"-")}`})]));n.appendChild(t("h3",{textContent:`Vehicle Makes (${o.length})`,id:"rockauto-makes-heading"})),n.appendChild(a)},renderYears:function(n,a){if(n.innerHTML="",!a.years?.length)return void e(n,`No years for ${a.make}.`,a.notice);const r=t("div",{className:"rockauto-years-grid",id:"rockauto-years-grid"});for(const e of a.years)r.appendChild(t("button",{textContent:String(e),className:"rockauto-year-btn","data-year":String(e),id:`rockauto-year-${e}`}));n.appendChild(t("h3",{textContent:`${a.make} — Years (${a.count})`,id:"rockauto-years-heading"})),n.appendChild(r),o(n,a)},renderModels:function(n,a){if(n.innerHTML="",!a.models?.length)return void e(n,`No models for ${a.make} ${a.year}.`,a.notice);const r=t("ul",{className:"rockauto-models-list",id:"rockauto-models-list"});for(const e of a.models)r.appendChild(t("li",{className:"rockauto-model-item"},[t("button",{textContent:e,className:"rockauto-model-btn","data-model":e,id:`rockauto-model-${e.toLowerCase().replace(/\s+/g,"-")}`})]));n.appendChild(t("h3",{textContent:`${a.make} ${a.year} — Models (${a.count})`})),n.appendChild(r),o(n,a)},renderEngines:function(n,a){if(n.innerHTML="",!a.engines?.length)return void e(n,"No engines found.",a.notice);const r=t("ul",{className:"rockauto-engines-list",id:"rockauto-engines-list"});for(const e of a.engines){const n=e.description??e.engine??e.name??"Unknown engine",o=e.carcode??"";r.appendChild(t("li",{className:"rockauto-engine-item","data-carcode":o},[t("button",{textContent:`${n} (${o})`,className:"rockauto-engine-btn",id:`rockauto-engine-${o}`})]))}n.appendChild(t("h3",{textContent:`Engines (${a.count})`})),n.appendChild(r),o(n,a)},renderCategories:function(n,a){if(n.innerHTML="",!a.categories?.length)return void e(n,"No part categories found.",a.notice);const r=t("ul",{className:"rockauto-categories-list",id:"rockauto-categories-list"});for(const e of a.categories){const n="string"==typeof e?e:e.name??e.group_name??"Unknown",o="string"==typeof e?e:e.group_name??e.name??"unknown";r.appendChild(t("li",{className:"rockauto-category-item","data-group-name":o},[t("button",{textContent:n,className:"rockauto-category-btn",id:`rockauto-category-${String(o).toLowerCase().replace(/[^a-z0-9]+/g,"-")}`})]))}n.appendChild(t("h3",{textContent:`Part Categories (${a.count})`})),n.appendChild(r),o(n,a)},renderParts:function(n,a){if(n.innerHTML="",!a.parts?.length)return void e(n,"No live parts available for this selection.",a.notice);const r=t("table",{className:"rockauto-parts-table",id:"rockauto-parts-table"}),i=t("thead",{},[t("tr",{},[t("th",{textContent:"Part"}),t("th",{textContent:"Number"}),t("th",{textContent:"Brand"}),t("th",{textContent:"Price"})])]),s=t("tbody");for(const e of a.parts)s.appendChild(t("tr",{className:"rockauto-part-row"},[t("td",{textContent:e.name||"Unknown"}),t("td",{textContent:e.part_number||"—"}),t("td",{textContent:e.brand||"—"}),t("td",{textContent:e.price||"—",className:"rockauto-price"})]));r.appendChild(i),r.appendChild(s),n.appendChild(t("h3",{textContent:`Parts (${a.count})`})),n.appendChild(r),o(n,a)},renderSearchResults:function(n,a){n.innerHTML="";const r=a.results||[];if(!r.length)return void e(n,`No results for "${a.query}".`,a.notice);const i=t("ul",{className:"rockauto-search-list",id:"rockauto-search-results"});for(const e of r)i.appendChild(t("li",{className:"rockauto-search-item"},[t("strong",{textContent:e.name||"Unknown"}),e.description?t("span",{textContent:` — ${e.description}`}):null]));n.appendChild(t("h3",{textContent:`Search: "${a.query}" (${r.length})`})),n.appendChild(i),o(n,a)}})})();"undefined"!=typeof module&&module.exports&&(module.exports=RockAutoUI);
+/* RockAutoUI v3.7.15 — renderers for the RockAuto catalog flow.
+ * Fixes vs minified original: offline-catalog notice is translated to
+ * plain language (the worker notice contains deploy instructions meant for
+ * developers, not shop staff), parts rows get an Add button wired by the
+ * caller via .rockauto-add-btn data attributes, empty parts explain the
+ * next step instead of a bare "no results", and all API text is inserted
+ * via textContent (never innerHTML). */
+const RockAutoUI = (() => {
+  'use strict';
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'className') node.className = v;
+      else if (k === 'textContent') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, v);
+    }
+    for (const c of children || []) {
+      if (typeof c === 'string') node.appendChild(document.createTextNode(c));
+      else if (c) node.appendChild(c);
+    }
+    return node;
+  }
+  function friendlyNotice(data) {
+    const raw = (data && data.notice) || '';
+    if (!raw) return '';
+    if (/offline catalog/i.test(raw) || (data && data.source === 'offline-catalog')) {
+      return 'Live RockAuto pricing is offline right now — vehicle and category lists still work, ' +
+        'but parts and prices need the catalog service. You can add parts manually from Inventory.';
+    }
+    return raw;
+  }
+  function noticeBanner(data) {
+    const text = friendlyNotice(data);
+    if (!text) return null;
+    return el('div', { className: 'rockauto-notice', id: 'rockauto-notice', role: 'status' },
+      [el('strong', { textContent: 'ℹ ' }), el('span', { textContent: text })]);
+  }
+  function addNotice(container, data) {
+    if (!container || container.querySelector('#rockauto-notice')) return;
+    const banner = noticeBanner(data);
+    if (banner) container.insertBefore(banner, container.firstChild);
+  }
+  function showEmpty(container, message, data) {
+    container.innerHTML = '';
+    const banner = noticeBanner(data);
+    if (banner) container.appendChild(banner);
+    container.appendChild(el('div', { className: 'rockauto-empty', id: 'rockauto-empty' },
+      [el('p', { textContent: message || 'No results found.' })]));
+  }
+  function showLoading(container) {
+    container.innerHTML = '';
+    container.appendChild(el('div', { className: 'rockauto-loading', id: 'rockauto-loading' },
+      [el('div', { className: 'rockauto-spinner' }), el('p', { textContent: 'Loading RockAuto data…' })]));
+  }
+  function showError(container, message) {
+    container.innerHTML = '';
+    container.appendChild(el('div', { className: 'rockauto-error', id: 'rockauto-error', role: 'alert' },
+      [el('p', { textContent: '⚠ ' + message }),
+       el('button', { textContent: 'Retry', id: 'rockauto-retry-btn', className: 'rockauto-retry-btn', type: 'button' })]));
+  }
+  function listView(container, heading, items, data) {
+    container.innerHTML = '';
+    addNotice(container, data);
+    container.appendChild(el('h3', { textContent: heading }));
+    container.appendChild(items);
+  }
+  function renderMakes(container, makes, data) {
+    if (!makes || !makes.length) return showEmpty(container, 'No makes available right now. Check your connection, then reopen the RockAuto tab.', data);
+    const ul = el('ul', { className: 'rockauto-makes-list', id: 'rockauto-makes-list' });
+    for (const make of makes) {
+      ul.appendChild(el('li', { className: 'rockauto-make-item', 'data-make': make },
+        [el('button', { textContent: make, className: 'rockauto-make-btn', type: 'button',
+          id: 'rockauto-make-' + make.toLowerCase().replace(/\s+/g, '-') })]));
+    }
+    listView(container, 'Vehicle Makes (' + makes.length + ')', ul, data);
+  }
+  function renderYears(container, data) {
+    if (!data.years || !data.years.length) return showEmpty(container, 'No years for ' + data.make + '.', data);
+    const grid = el('div', { className: 'rockauto-years-grid', id: 'rockauto-years-grid' });
+    for (const y of data.years) {
+      grid.appendChild(el('button', { textContent: String(y), className: 'rockauto-year-btn', type: 'button',
+        'data-year': String(y), id: 'rockauto-year-' + y }));
+    }
+    listView(container, data.make + ' — Years (' + data.count + ')', grid, data);
+  }
+  function renderModels(container, data) {
+    if (!data.models || !data.models.length) return showEmpty(container, 'No models for ' + data.make + ' ' + data.year + '.', data);
+    const ul = el('ul', { className: 'rockauto-models-list', id: 'rockauto-models-list' });
+    for (const m of data.models) {
+      ul.appendChild(el('li', { className: 'rockauto-model-item' },
+        [el('button', { textContent: m, className: 'rockauto-model-btn', type: 'button',
+          'data-model': m, id: 'rockauto-model-' + m.toLowerCase().replace(/\s+/g, '-') })]));
+    }
+    listView(container, data.make + ' ' + data.year + ' — Models (' + data.count + ')', ul, data);
+  }
+  function renderEngines(container, data) {
+    if (!data.engines || !data.engines.length) return showEmpty(container, 'No engines found for this model.', data);
+    const ul = el('ul', { className: 'rockauto-engines-list', id: 'rockauto-engines-list' });
+    for (const e of data.engines) {
+      const name = e.description != null ? e.description : (e.engine != null ? e.engine : (e.name != null ? e.name : 'Unknown engine'));
+      const carcode = e.carcode != null ? e.carcode : '';
+      ul.appendChild(el('li', { className: 'rockauto-engine-item', 'data-carcode': carcode },
+        [el('button', { textContent: name, className: 'rockauto-engine-btn', type: 'button', id: 'rockauto-engine-' + carcode })]));
+    }
+    listView(container, 'Engines (' + data.count + ')', ul, data);
+  }
+  function renderCategories(container, data) {
+    if (!data.categories || !data.categories.length) return showEmpty(container, 'No part categories found.', data);
+    const ul = el('ul', { className: 'rockauto-categories-list', id: 'rockauto-categories-list' });
+    for (const c of data.categories) {
+      const name = typeof c === 'string' ? c : (c.name != null ? c.name : (c.group_name != null ? c.group_name : 'Unknown'));
+      const group = typeof c === 'string' ? c : (c.group_name != null ? c.group_name : (c.name != null ? c.name : 'unknown'));
+      ul.appendChild(el('li', { className: 'rockauto-category-item', 'data-group-name': group },
+        [el('button', { textContent: name, className: 'rockauto-category-btn', type: 'button',
+          id: 'rockauto-category-' + String(group).toLowerCase().replace(/[^a-z0-9]+/g, '-') })]));
+    }
+    listView(container, 'Part Categories (' + data.count + ')', ul, data);
+  }
+  function renderParts(container, data) {
+    if (!data.parts || !data.parts.length) {
+      return showEmpty(container,
+        'No live parts for this selection. ' +
+        (data && data.source === 'offline-catalog'
+          ? 'Live pricing is offline — add the part manually from Inventory, or pick another category.'
+          : 'Try another category, or add the part manually from Inventory.'),
+        data);
+    }
+    const table = el('table', { className: 'rockauto-parts-table', id: 'rockauto-parts-table' });
+    table.appendChild(el('thead', {}, [el('tr', {}, [
+      el('th', { textContent: 'Part' }), el('th', { textContent: 'Number' }),
+      el('th', { textContent: 'Brand' }), el('th', { textContent: 'Price' }),
+      el('th', { textContent: '' })
+    ])]));
+    const tbody = el('tbody');
+    for (const p of data.parts) {
+      const num = parseFloat(String(p.price).replace(/[^0-9.]/g,''));
+      const price = isFinite(num) && num > 0 ? '$' + num.toFixed(2) : (p.price != null && p.price !== '' ? p.price : '—');
+      tbody.appendChild(el('tr', { className: 'rockauto-part-row' }, [
+        el('td', { textContent: p.name || 'Unknown' }),
+        el('td', { textContent: p.part_number || '—' }),
+        el('td', { textContent: p.brand || '—' }),
+        el('td', { textContent: String(price), className: 'rockauto-price' }),
+        el('td', {}, [el('button', {
+          textContent: 'Add', type: 'button', className: 'rockauto-add-btn',
+          'data-name': p.name || '', 'data-part-number': p.part_number || '',
+          'data-brand': p.brand || '', 'data-price': String(p.price != null ? p.price : ''),
+          'aria-label': 'Add ' + (p.name || 'part') + ' to inventory'
+        })])
+      ]));
+    }
+    table.appendChild(tbody);
+    listView(container, 'Parts (' + data.count + ')', table, data);
+  }
+  function renderSearchResults(container, data) {
+    const results = data.results || [];
+    if (!results.length) return showEmpty(container, 'No results for "' + data.query + '".', data);
+    const ul = el('ul', { className: 'rockauto-search-list', id: 'rockauto-search-results' });
+    for (const r of results) {
+      ul.appendChild(el('li', { className: 'rockauto-search-item' }, [
+        el('strong', { textContent: r.name || 'Unknown' }),
+        r.description ? el('span', { textContent: ' — ' + r.description }) : null
+      ]));
+    }
+    listView(container, 'Search: "' + data.query + '" (' + data.count + ')', ul, data);
+  }
+  return Object.freeze({
+    el, showLoading, showError, showEmpty, renderNoticeBanner: noticeBanner, addNotice,
+    renderMakes, renderYears, renderModels, renderEngines, renderCategories,
+    renderParts, renderSearchResults
+  });
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = RockAutoUI;

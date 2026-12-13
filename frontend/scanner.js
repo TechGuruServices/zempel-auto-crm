@@ -31,6 +31,9 @@
     inst: null,      // the one Html5Qrcode instance
     stream: null,    // OCR camera stream
     handled: false,  // one-shot guard per camera session
+    gen: 0,          // camera session generation (close-during-start race)
+    facing: 'environment',
+    torchOn: false,
     built: false
   };
 
@@ -64,6 +67,10 @@
         '<div id="pc-uni-pane-barcode">' +
           '<div id="pc-uni-reader" style="width:100%;max-width:560px;margin:0 auto;"></div>' +
           '<p id="pc-uni-status" class="text-center text-sm text-slate-400 my-3">Starting camera…</p>' +
+          '<div class="flex gap-2 mb-3">' +
+            '<button id="pc-uni-torch" type="button" hidden class="flex-1 py-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition"><i class="ph-bold ph-lightning"></i> Torch</button>' +
+            '<button id="pc-uni-switch" type="button" class="flex-1 py-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition"><i class="ph-bold ph-arrows-clockwise"></i> Switch camera</button>' +
+          '</div>' +
           '<div class="flex gap-2">' +
             '<input id="pc-uni-manual" type="text" inputmode="text" autocomplete="off" placeholder="Or type a barcode / part #" class="glass-input flex-1 px-3 py-3 rounded-lg text-sm text-white">' +
             '<button id="pc-uni-manual-btn" class="px-4 py-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition">Look up</button>' +
@@ -84,6 +91,9 @@
     el('pc-uni-manual-btn').addEventListener('click', submitManual);
     el('pc-uni-manual').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitManual(); } });
     el('pc-uni-ocr-capture').addEventListener('click', capturePartNumberPhoto);
+    el('pc-uni-torch').addEventListener('click', toggleTorch);
+    el('pc-uni-switch').addEventListener('click', switchCamera);
+    document.addEventListener('visibilitychange', function () { if (document.hidden && state.open) closeScanner(); });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && state.open) closeScanner();
     });
@@ -116,25 +126,70 @@
 
   function startBarcode() {
     stopOcrStream();
+    var gen = ++state.gen;
     if (typeof window.ensureHtml5Qrcode !== 'function') {
       setStatus('Scanner library unavailable. Use manual entry below.', true);
       return;
     }
+    setStatus('Starting camera… allow camera access if asked.');
     window.ensureHtml5Qrcode().then(function () {
-      if (!state.open || state.mode !== 'barcode') return;
+      if (!state.open || state.mode !== 'barcode' || gen !== state.gen) return;
       if (!state.inst) state.inst = new window.Html5Qrcode('pc-uni-reader');
       if (state.inst.isScanning) return;
       state.handled = false;
-      state.inst.start({ facingMode: 'environment' }, scanCfg(), onScan, function () {})
-        .then(function () { if (state.open && state.mode === 'barcode') setStatus('Point camera at barcode'); })
+      var inst = state.inst;
+      inst.start({ facingMode: state.facing }, scanCfg(), onScan, function () {})
+        .then(function () {
+          // Closed (or switched) while the camera was starting: stop the
+          // stream we just opened instead of leaving it running unseen.
+          if (!state.open || state.mode !== 'barcode' || gen !== state.gen) {
+            inst.stop().then(function () { try { inst.clear(); } catch (e) {} }).catch(function () {});
+            if (state.inst === inst) state.inst = null;
+            return;
+          }
+          setStatus('Point the camera at the barcode — hold steady, fill the frame.');
+          refreshTorchButton(inst);
+        })
         .catch(function (err) {
-          console.error('[UniScan] camera start', err);
-          setStatus(camHelp(err) + ' Use manual entry below.', true);
+          if (gen !== state.gen) return;
+          setStatus(camHelp(err) + ' Or type the barcode below.', true);
+          var manual = el('pc-uni-manual');
+          if (manual) manual.focus();
         });
     }).catch(function (err) {
-      console.error('[UniScan] library load', err);
-      setStatus('Scanner library failed to load. Use manual entry below.', true);
+      if (gen !== state.gen) return;
+      setStatus('Scanner library failed to load. Type the barcode below instead.', true);
     });
+  }
+
+  function videoTrack(inst) {
+    try {
+      var v = document.querySelector('#pc-uni-reader video');
+      var stream = v && v.srcObject;
+      return stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    } catch (e) { return null; }
+  }
+  function refreshTorchButton(inst) {
+    var btn = el('pc-uni-torch');
+    if (!btn) return;
+    var track = videoTrack(inst);
+    var caps = track && track.getCapabilities ? track.getCapabilities() : null;
+    btn.hidden = !(caps && caps.torch);
+    state.torchOn = false;
+    btn.setAttribute('aria-pressed', 'false');
+  }
+  function toggleTorch() {
+    var track = videoTrack(state.inst);
+    if (!track || !track.applyConstraints) return;
+    state.torchOn = !state.torchOn;
+    track.applyConstraints({ advanced: [{ torch: state.torchOn }] })
+      .then(function () { el('pc-uni-torch').setAttribute('aria-pressed', String(state.torchOn)); })
+      .catch(function () { state.torchOn = false; setStatus('Torch is not available on this camera.', true); });
+  }
+  function switchCamera() {
+    state.facing = state.facing === 'environment' ? 'user' : 'environment';
+    state.gen++;
+    stopBarcode().then(function () { if (state.open && state.mode === 'barcode') startBarcode(); });
   }
 
   function stopBarcode() {
@@ -156,7 +211,7 @@
         setOcrStatus('Camera is not available in this browser. Type the part # in the Barcode tab instead.');
         return;
       }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
         .then(function (stream) {
           if (!state.open || state.mode !== 'part') {
             stream.getTracks().forEach(function (t) { t.stop(); });
@@ -246,12 +301,14 @@
     el('pc-uni-scan').hidden = false;
     setStatus('Starting camera…');
     // Wait one frame so the reader element has layout before the lib measures it.
+    var closeBtn = el('pc-uni-close'); if (closeBtn) closeBtn.focus();
     requestAnimationFrame(function () { setTimeout(startBarcode, 30); });
   }
 
   function closeScanner() {
     if (!state.open) return;
     state.open = false;
+    state.gen++;
     stopOcrStream();
     stopBarcode();
     el('pc-uni-scan').hidden = true;
