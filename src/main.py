@@ -38,6 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from rockauto_api import RockAutoClient
+from rockauto_api import __version__ as rockauto_api_version
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -86,6 +87,7 @@ class HealthResponse(BaseModel):
     status: str = Field(default="ok")
     version: str = Field(default="3.1.0")
     db_connected: bool = Field(default=False)
+    rockauto_api_version: str = Field(default="")
     timestamp: str = Field(default="")
 
 
@@ -326,6 +328,7 @@ async def health_check() -> HealthResponse:
     return HealthResponse(
         status="ok" if db_ok else "degraded",
         version="3.1.0",
+        rockauto_api_version=rockauto_api_version,
         db_connected=db_ok,
         timestamp=datetime.now(timezone.utc).isoformat(),
     )

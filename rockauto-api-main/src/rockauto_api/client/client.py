@@ -1315,8 +1315,8 @@ class RockAutoClient(BaseClient):
             return PartInfo(
                 name="Unknown Part",
                 part_number=part_number,
-                brand="Unknown",
-                price="Unknown",
+                brand=None,
+                price=None,
                 url=href,
                 specifications=None
             )

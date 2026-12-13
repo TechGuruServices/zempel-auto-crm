@@ -194,13 +194,23 @@ class PartExtractor:
             if not part_number or part_number.lower() in ("unknown", "add to cart"):
                 continue
             brand = mfr.get_text(strip=True) if mfr else None
-            # First non-zero dollar amount in the block is the each price;
-            # later amounts are core charge ($0.00) and line total.
+            if brand and brand.lower() in ("unknown", "n/a", "none", "-"):
+                brand = None
+            # First non-zero dollar amount that is not labeled as a core
+            # charge / total / shipping is the each price. A block whose
+            # only amount is a core charge (out of stock) has no price;
+            # never promote the core charge to a price.
             price = None
-            for amt in re.findall(r"\$\s*([\d,]+\.\d{2})", block.get_text(" ")):
-                if float(amt.replace(",", "")) > 0:
-                    price = f"${amt}"
-                    break
+            block_text = block.get_text(" ")
+            for match in re.finditer(r"\$\s*([\d,]+\.\d{2})", block_text):
+                amt = match.group(1)
+                if float(amt.replace(",", "")) <= 0:
+                    continue
+                context = block_text[max(0, match.start() - 24):match.start()].lower()
+                if any(label in context for label in ("core", "total", "shipping")):
+                    continue
+                price = f"${amt}"
+                break
             info = block.select_one("a[href*='moreinfo.php']")
             info_url = cls._format_url(info.get("href", "")) if info else None
             img = block.select_one("img[src*='partimage'], img.listing-img")
@@ -208,7 +218,8 @@ class PartExtractor:
             # Fitment/notes line, when present, is the descriptive text row.
             note_el = block.select_one(".listing-text-row")
             name = note_el.get_text(" ", strip=True) if note_el else ""
-            name = re.sub(r"\s+", " ", name).strip()[:200]
+            name = re.sub(r"(?i)intentionally blank", "", name)
+            name = re.sub(r"\s+", " ", name).strip(" -")[:200]
             parts.append(PartInfo(
                 name=name or (f"{brand} {part_number}" if brand else part_number),
                 part_number=part_number,

@@ -12,3 +12,4 @@ docs/
 *.md
 !README.md
 .DS_Store
+!rockauto-api-main/README.md

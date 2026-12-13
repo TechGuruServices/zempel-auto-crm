@@ -153,7 +153,7 @@ async def close_http_client() -> None:
 async def get_rockauto_client() -> AsyncGenerator:
     """
     FastAPI dependency: create a fresh RockAutoClient per request for session isolation.
-    Uses rockauto-api==1.0.0 exact API surface.
+    Uses vendored rockauto-api 1.0.4 (rockauto-api-main/) API surface.
     """
     from rockauto_api import RockAutoClient  # noqa: PLC0415
 
