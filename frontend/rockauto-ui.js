@@ -1,5 +1,10 @@
-/* RockAutoUI v3.7.16 — renderers for the RockAuto catalog flow.
- * v3.7.16: upstream scraper rows are cleaned defensively before render —
+/* RockAutoUI v3.7.17 — renderers for the RockAuto catalog flow.
+ * v3.7.17: residue seen live cleaned too — part_number "Unknown"
+ * (rendered as Number "Unknown" + "#Unknown" under the name) becomes blank,
+ * "- Intentionally blank" and dangling "(/Each" scraper fragments and
+ * trailing "#CODE" suffixes are stripped from names, so Add prefill can
+ * never carry Unknown/intentionally-blank text.
+ * Earlier: upstream scraper rows are cleaned defensively before render —
  * embedded prices / "add to cart" / "Out of Stock" text stripped from names
  * (embedded price salvaged when the price field is empty), bare part-number
  * and empty rows dropped, "Unknown" brands hidden, exact duplicates removed,
@@ -27,11 +32,13 @@ const RockAutoUI = (() => {
     }
     return node;
   }
-  // ── Upstream row cleaning (v3.7.16) ─────────────────────────────────────
+  // ── Upstream row cleaning (v3.7.17) ─────────────────────────────────────
   const JUNK_PHRASES = [
     /\badd to cart\b/gi, /\bout of stock\b/gi, /\bnotify me\b/gi,
     /\bin stock\b/gi, /\bchoose\b[^|]*$/gi, /\binfo\b\s*$/gi,
-    /\bcore charge\b[^|]*$/gi, /\bprice\b\s*:/gi
+    /\bcore charge\b[^|]*$/gi, /\bprice\b\s*:/gi,
+    /[-–—]?\s*\bintentionally blank\b/gi, /#\s*unknown\b/gi,
+    /\(\s*\/\s*each\b[^)]*\)?/gi
   ];
   function decodeEntities(s) {
     return String(s == null ? '' : s)
@@ -53,13 +60,23 @@ const RockAutoUI = (() => {
     if (priceMatch) salvagedPrice = parsePrice(priceMatch[1]);
     s = s.replace(/\$\s?[\d,]+(?:\.\d{1,2})?/g, ' ');
     for (const re of JUNK_PHRASES) s = s.replace(re, ' ');
+    // Trailing "#CODE" is the scraper echoing the part number into the name
+    // (the Number column / under-name line already shows it).
+    s = s.replace(/\s+#\S+\s*$/, ' ');
     s = s.replace(/[|•·]+/g, ' ').replace(/\s{2,}/g, ' ')
-      .replace(/^[\s\-–—,.:;()\[\]]+|[\s\-–—,.:;()\[\]]+$/g, '').trim();
+      .replace(/^[\s\-–—,.:;()\[\]\/]+|[\s\-–—,.:;()\[\]\/]+$/g, '').trim();
+    if (/^unknown$/i.test(s)) s = '';
     return { name: s, salvagedPrice };
   }
   function cleanBrand(raw) {
     const b = decodeEntities(raw).replace(/\s+/g, ' ').trim();
     return /^(unknown|n\/?a|none|-|—)$/i.test(b) ? '' : b;
+  }
+  // "Unknown" part numbers rendered as Number "Unknown" and "#Unknown"
+  // under the name on the live site — treat as no part number at all.
+  function cleanPartNumber(raw) {
+    const n = decodeEntities(raw).replace(/\s+/g, ' ').trim().replace(/^#/, '');
+    return /^(unknown|n\/?a|none|intentionally blank|-|—)$/i.test(n) ? '' : n;
   }
   const isBareCode = (name) =>
     !!name && !/\s/.test(name) && /\d/.test(name) && /^[A-Za-z0-9][A-Za-z0-9\-./]*$/.test(name) && name.length >= 4;
@@ -71,14 +88,15 @@ const RockAutoUI = (() => {
     const namedCodes = new Set();
     for (const p of rawParts || []) {
       const { name } = cleanName(p && p.name);
-      if (name && !isBareCode(name) && p.part_number) namedCodes.add(String(p.part_number).toLowerCase());
+      const pn = cleanPartNumber(p && p.part_number);
+      if (name && !isBareCode(name) && pn) namedCodes.add(pn.toLowerCase());
       if (name && !isBareCode(name)) namedCodes.add(name.toLowerCase());
     }
     for (const p of rawParts || []) {
       if (!p) { dropped++; continue; }
       const { name, salvagedPrice } = cleanName(p.name);
       const brand = cleanBrand(p.brand);
-      const partNumber = decodeEntities(p.part_number).trim();
+      const partNumber = cleanPartNumber(p.part_number);
       const price = parsePrice(p.price) != null ? parsePrice(p.price) : salvagedPrice;
       if (!name) {
         if (partNumber && (brand || price != null)) {
