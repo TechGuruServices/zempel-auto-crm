@@ -486,3 +486,146 @@ body[data-view="dashboard"].scrolled-main #appHeader .hd-title{opacity:1}
 .kpi-sub{position:relative;z-index:1;max-width:62%}
 #appHeader #notifBadge{top:3px;right:1px}
 .dx-tile{align-items:flex-start}
+
+/* ---------- Invoice editor (mechanic-shop form) ----------
+   Big labeled fields on every device: labels always visible above the
+   box, 52px touch targets, 16px input text (no iOS focus zoom), part
+   and labor lines as cards instead of squeezed unlabeled rows. */
+#modalContent:has(.inv-editor){max-width:840px}
+.inv-editor{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;max-height:100%}
+.inv-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 10px}
+.inv-editor-sub{font-size:13.5px;color:var(--text-2);margin-top:3px}
+.inv-close-btn{flex:0 0 auto;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:var(--text-2);background:var(--glass-flat);border:1px solid var(--stroke);cursor:pointer}
+.inv-close-btn:hover{color:var(--text)}
+.inv-form{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.inv-form-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 24px 22px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.inv-save-note{font-size:14px;line-height:1.5;color:var(--text);background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);border-radius:14px;padding:13px 16px;margin:0}
+html.light-mode .inv-save-note{background:rgba(59,130,246,.08);color:#0f172a}
+.inv-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.inv-label{font-size:13.5px;font-weight:650;color:var(--text);letter-spacing:.01em}
+.inv-optional{font-weight:500;color:var(--text-2)}
+.inv-hint{font-size:12.5px;line-height:1.45;color:var(--text-2);margin:0}
+.inv-input{width:100%;box-sizing:border-box;min-height:52px;padding:12px 14px;font-size:16px;line-height:1.35;border-radius:14px;color:var(--text)}
+.inv-input::placeholder{color:var(--text-3)}
+.inv-textarea{min-height:76px;resize:vertical}
+input.inv-input[type="date"]{color-scheme:dark}
+html.light-mode input.inv-input[type="date"]{color-scheme:light}
+.inv-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.inv-section{display:flex;flex-direction:column;gap:12px}
+.inv-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.inv-section-title{font-size:17px;font-weight:750;color:var(--text);margin:0 0 2px}
+.inv-add-btn{min-height:48px;padding:10px 18px;border-radius:14px;font-size:14.5px;font-weight:650;color:#93c5fd;background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.4);display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+.inv-add-btn:hover{background:rgba(59,130,246,.22)}
+html.light-mode .inv-add-btn{color:#1d4ed8}
+.inv-rows{display:flex;flex-direction:column;gap:14px}
+.inv-row-card{position:relative;background:rgba(255,255,255,.04);border:1px solid var(--stroke-2);border-radius:18px;padding:16px;box-shadow:0 10px 24px -18px rgba(0,0,0,.65)}
+html.light-mode .inv-row-card{background:rgba(255,255,255,.75)}
+.inv-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.inv-row-title{font-size:13px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2)}
+.inv-remove-btn{min-height:44px;padding:8px 14px;border-radius:12px;font-size:13.5px;font-weight:600;color:#fca5a5;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.32);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.inv-remove-btn:hover{background:rgba(239,68,68,.18)}
+html.light-mode .inv-remove-btn{color:#b91c1c}
+.inv-row-grid{display:grid;gap:14px}
+.inv-part-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.inv-part-grid>:nth-child(1),.inv-part-grid>:nth-child(2),.inv-part-grid>:nth-child(5){grid-column:span 2}
+.inv-labor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.inv-labor-grid>:nth-child(1),.inv-labor-grid>:nth-child(4){grid-column:span 2}
+.inv-line-total{display:flex;align-items:center;min-height:52px;padding:12px 14px;border-radius:14px;font-size:16px;font-weight:700;color:var(--text);background:rgba(52,211,153,.1);border:1px dashed rgba(52,211,153,.4);box-sizing:border-box}
+html.light-mode .inv-line-total{background:rgba(52,211,153,.12)}
+.inv-totals{background:rgba(255,255,255,.04);border:1px solid var(--stroke-2);border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:9px}
+html.light-mode .inv-totals{background:rgba(255,255,255,.75)}
+.inv-total-row{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:14.5px;color:var(--text-2)}
+.inv-total-row strong{color:var(--text);font-variant-numeric:tabular-nums}
+.inv-total-grand{border-top:1px solid var(--stroke-2);padding-top:11px;margin-top:2px;font-size:17px;font-weight:750;color:var(--text)}
+.inv-total-grand strong{font-size:21px;color:#34d399}
+html.light-mode .inv-total-grand strong{color:#047857}
+.inv-actions{flex:0 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 24px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--stroke-2);background:rgba(10,15,26,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+html.light-mode .inv-actions{background:rgba(255,255,255,.88)}
+.inv-action-btn{min-height:54px;padding:12px 16px;border-radius:14px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-align:center}
+.inv-action-save{order:1;color:#fff}
+.inv-action-draft{order:2;color:var(--text)}
+.inv-action-print{order:3;color:var(--text)}
+.inv-action-cancel{order:4;color:var(--text-2)}
+.inv-actions:not(:has(.inv-action-draft)) .inv-action-save{grid-column:span 2}
+.inv-list-actions{display:flex;gap:10px;flex-wrap:wrap}
+.inv-list-btn{min-height:48px;padding:11px 18px;border-radius:12px;font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
+@media (min-width:560px){
+  .inv-labor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .inv-labor-grid>:nth-child(1){grid-column:span 3}
+  .inv-labor-grid>:nth-child(4){grid-column:auto}
+}
+@media (min-width:640px){
+  .inv-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inv-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inv-grid-3>:first-child{grid-column:span 2}
+  .inv-part-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .inv-part-grid>:nth-child(1){grid-column:span 4}
+  .inv-part-grid>:nth-child(2),.inv-part-grid>:nth-child(5){grid-column:auto}
+  .inv-actions{display:flex;flex-wrap:wrap;align-items:center}
+  .inv-action-print{order:1;margin-right:auto}
+  .inv-action-cancel{order:2}
+  .inv-action-draft{order:3}
+  .inv-action-save{order:4;min-width:170px}
+}
+@media (min-width:860px){
+  .inv-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .inv-grid-3>:first-child{grid-column:auto}
+}
+@media (max-width:640px){
+  .inv-editor-head{padding:16px 18px 8px}
+  .inv-form-scroll{padding:4px 18px 18px;gap:16px}
+  .inv-actions{padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px))}
+  .inv-row-card{padding:14px}
+  .inv-add-btn{flex:1 1 auto;justify-content:center}
+}
+.inv-close-btn span{font-size:28px;line-height:1;font-weight:400}
+#modalContent #invoiceForm .inv-input{min-height:52px}
+#modalContent #invoiceForm .inv-textarea{min-height:76px}
+
+/* ---------- Print-blank style chooser ----------
+   Sheet above the editor modal; picking a style prints immediately
+   and never disturbs in-progress invoice edits underneath. */
+.inv-blank-overlay{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,9,18,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:fade .2s var(--ease)}
+.inv-blank-sheet{width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;background:linear-gradient(180deg,rgba(24,34,58,.97),rgba(14,21,38,.98));border:1px solid var(--stroke-2);border-radius:26px 26px 0 0;box-shadow:0 40px 80px -24px rgba(0,0,0,.8);padding:20px 20px calc(16px + env(safe-area-inset-bottom,0px));animation:sheetUp .35s var(--ease);box-sizing:border-box}
+html.light-mode .inv-blank-sheet{background:rgba(255,255,255,.97)}
+.inv-blank-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.inv-blank-title{font-size:19px;font-weight:750;color:var(--text);margin:0}
+.inv-blank-sub{font-size:13.5px;line-height:1.45;color:var(--text-2);margin:4px 0 0}
+.inv-blank-options{display:flex;flex-direction:column;gap:10px}
+.inv-blank-option{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:68px;padding:14px 16px;border-radius:16px;background:var(--glass-flat);border:1px solid var(--stroke);color:var(--text);text-align:left;cursor:pointer;box-sizing:border-box}
+.inv-blank-option:hover{background:var(--glass-hover)}
+.inv-blank-option:focus-visible,.inv-blank-cancel:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.inv-blank-option.is-last{border-color:rgba(96,165,250,.55);background:rgba(59,130,246,.12)}
+html.light-mode .inv-blank-option.is-last{background:rgba(59,130,246,.08)}
+.inv-blank-option-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.inv-blank-option-name{font-size:16px;font-weight:700;line-height:1.3}
+.inv-blank-option-desc{font-size:13.5px;line-height:1.4;color:var(--text-2)}
+.inv-blank-badge{display:inline-block;vertical-align:2px;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(52,211,153,.16);border:1px solid rgba(52,211,153,.45);color:#34d399;font-size:11px;font-weight:750;letter-spacing:.02em;white-space:nowrap}
+html.light-mode .inv-blank-badge{color:#047857}
+.inv-blank-badge-last{background:rgba(96,165,250,.16);border-color:rgba(96,165,250,.5);color:#93c5fd}
+html.light-mode .inv-blank-badge-last{color:#1d4ed8}
+.inv-blank-option-print{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;min-height:48px;padding:10px 14px;border-radius:12px;background:rgba(59,130,246,.16);border:1px solid rgba(96,165,250,.45);color:#93c5fd;font-size:14px;font-weight:700}
+html.light-mode .inv-blank-option-print{color:#1d4ed8}
+.inv-blank-cancel{width:100%;min-height:52px;margin-top:12px;border-radius:14px;background:transparent;border:1px solid var(--stroke);color:var(--text-2);font-size:15px;font-weight:650;cursor:pointer}
+.inv-blank-cancel:hover{color:var(--text);background:var(--glass-flat)}
+@media (min-width:640px){
+  .inv-blank-overlay{align-items:center;padding:20px}
+  .inv-blank-sheet{border-radius:24px;padding:24px;animation:sheet .35s var(--ease)}
+}
+@media (max-width:400px){
+  .inv-blank-sheet{padding:16px 14px calc(12px + env(safe-area-inset-bottom,0px))}
+  .inv-blank-option{padding:12px 13px;gap:10px}
+  .inv-blank-option-print{padding:10px 11px}
+}
+
+/* ---------- Invoice form room-to-see (phone) ----------
+   Extra scroll-end padding so totals/terms clear the sticky bar, and a
+   more compact action bar on small screens so the form gets the room.
+   Targets stay >=48px. */
+.inv-form-scroll{padding-bottom:30px;scroll-padding-bottom:24px}
+@media (max-width:640px){
+  .inv-editor-head{padding:12px 16px 6px}
+  .inv-form-scroll{padding:4px 16px 34px}
+  .inv-actions{gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+  .inv-action-btn{min-height:48px;padding:10px 8px;font-size:14px;border-radius:12px}
+}

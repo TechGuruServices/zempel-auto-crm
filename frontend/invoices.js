@@ -1,1 +1,2034 @@
-function _invGenId(){return"INV"+Date.now()+"-"+Math.random().toString(36).substr(2,6)}function _invNextNumber(e){const t=(e.invoices||[]).map(e=>parseInt(String(e.number||"").replace("INV-",""),10)).filter(e=>!isNaN(e)),n=(t.length?Math.max(...t):1e3)+1;return"INV-"+String(n)}function _invEsc(e){return null==e?"":String(e).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function escId(e){return String(null==e?"":e).replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}function _invLaborItems(e){if(Array.isArray(e.laborItems))return e.laborItems;const t=Number(e.laborHours)||0;return t>0?[{description:"Labor",hours:t,rate:Number(e.laborRate)||0}]:[]}function _invTotals(e){const t=(e.lineItems||[]).reduce((e,t)=>e+(Number(t.qty)||0)*(Number(t.unitPrice)||0),0),n=_invLaborItems(e).reduce((e,t)=>e+(Number(t.hours)||0)*(Number(t.rate)||0),0),i=t+n,o=Math.max(0,i-(Number(e.discount)||0)),s=o*((Number(e.taxRate)||0)/100);return{subtotal:t,laborTotal:n,preTax:i,tax:s,total:o+s}}function _invMoney(e){return(Number(e)||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}function _invNum(e){const t=Number(e)||0;return Number.isInteger(t)?String(t):String(Math.round(100*t)/100)}function _invSplitAddress(e){const t=String(e||"").trim();if(!t)return["",""];const n=t.indexOf(",");return n<0?[t,""]:[t.slice(0,n).trim(),t.slice(n+1).trim()]}function _invStatusBadge(e){const t={draft:"bg-slate-500/20 text-slate-300",sent:"bg-blue-400/20 text-blue-400",paid:"bg-green-400/20 text-green-400",overdue:"bg-red-400/20 text-red-400",void:"bg-slate-600/20 text-slate-500"};return`<span class="badge ${t[e]||t.draft}">${(e||"draft").charAt(0).toUpperCase()+(e||"draft").slice(1)}</span>`}function _invFmtDate(e){if(!e)return"—";try{return new Date(e+"T00:00:00").toLocaleDateString("en-US")}catch(t){return e}}function sanitizeInvoices(e){e.invoices?e.invoices.forEach(e=>{e.laborHours=Number(e.laborHours)||0,e.laborRate=Number(e.laborRate)||0,e.discount=Number(e.discount)||0,e.taxRate=Number(e.taxRate)||0,Array.isArray(e.laborItems)?e.laborItems.forEach(e=>{e.description=e.description||"",e.hours=Number(e.hours)||0,e.rate=Number(e.rate)||0}):e.laborItems=e.laborHours>0?[{description:"Labor",hours:e.laborHours,rate:e.laborRate}]:[],e.lineItems&&e.lineItems.forEach(e=>{e.qty=Number(e.qty)||0,e.unitPrice=Number(e.unitPrice)||0})}):e.invoices=[]}function renderInvoices(e){const t=getDB().invoices||[],n=("undefined"!=typeof searchQuery?searchQuery:"").toLowerCase(),i=n?t.filter(e=>(e.customerName||"").toLowerCase().includes(n)||(e.number||"").toLowerCase().includes(n)):t,o=void 0!==_invActiveFilter&&_invActiveFilter||"all",s="all"===o?i:i.filter(e=>e.status===o),a=t.reduce((e,t)=>e+_invTotals(t).total,0),l=t.filter(e=>"paid"===e.status).length,r=t.filter(e=>"paid"!==e.status&&"void"!==e.status&&(e.dueDate&&new Date(e.dueDate)<new Date)).length;e.innerHTML=`\n    <div class="animate-slide-in">\n      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">\n        <div>\n          <h2 class="text-2xl font-bold text-white">Invoices</h2>\n          <p class="text-sm text-slate-400">${t.length} total &middot; create, print, email, or text invoices to clients</p>\n        </div>\n        <button onclick="openInvoiceEditor(null)" class="btn-primary px-4 py-2.5 rounded-lg text-sm font-semibold text-white flex items-center gap-2 whitespace-nowrap">\n          <i class="ph-bold ph-plus"></i> New Invoice\n        </button>\n      </div>\n\n      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Invoices</p>\n          <p class="text-xl font-bold text-blue-400">${t.length}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Value</p>\n          <p class="text-xl font-bold text-green-400">$${a.toFixed(2)}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Paid</p>\n          <p class="text-xl font-bold text-green-400">${l}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Overdue</p>\n          <p class="text-xl font-bold text-red-400">${r}</p>\n        </div>\n      </div>\n\n      <div class="seg mb-4" role="group" aria-label="Filter invoices by status">\n        ${["all","draft","sent","paid","overdue","void"].map(e=>`\n          <button onclick="_invSetFilter('${e}')" class="seg-btn${o===e?" active":""}" aria-pressed="${o===e}">${e}</button>\n        `).join("")}\n      </div>\n\n      <div class="space-y-3">\n        ${0===s.length?'<p class="text-center text-slate-500 py-12">No invoices'+("all"!==o?" with status: "+o:" yet — create your first one above")+"</p>":s.slice().reverse().map(e=>{const{total:t}=_invTotals(e);return`\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName)||"Unknown"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n            </div>\n          `}).join("")}\n      </div>\n    </div>\n  `}let _invActiveFilter="all";function _invSetFilter(e){_invActiveFilter=e,renderInvoices(document.getElementById("mainContent"))}function openInvoiceDetail(e){const t=getDB().invoices.find(t=>t.id===e);if(!t)return;const{subtotal:n,laborTotal:i,preTax:o,tax:s,total:a}=_invTotals(t),l=_invLaborItems(t),r=document.getElementById("modalContainer"),c=document.getElementById("modalContent");r.classList.remove("hidden"),c.innerHTML=`\n    <div class="p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName)||"Unknown"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone?"&middot; "+_invEsc(t.customerPhone):""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip?", "+_invEsc(t.customerCityStateZip):""}</p>\n        ${t.vehicleInfo?`<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>`:""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems||[]).map(e=>`\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description)||"Item"}</p>\n              ${e.partNumber?`<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>`:""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty*e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length?`\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map(e=>`\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description)||"Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours)||0)*(Number(e.rate)||0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>`:""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount>0?`<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>`:""}\n        ${s>0?`<div class="flex justify-between"><span class="text-sm text-slate-400">Sales Tax (${t.taxRate}%)</span><span class="text-sm text-white">$${s.toFixed(2)}</span></div>`:""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n      </div>\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select onchange="updateInvoiceStatus('${escId(t.id)}', this.value)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft","sent","paid","overdue","void"].map(e=>`<option value="${e}" ${t.status===e?"selected":""}>${e.charAt(0).toUpperCase()+e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `}function updateInvoiceStatus(e,t){const n=getDB(),i=n.invoices.find(t=>t.id===e);i&&(i.status=t,i.updatedAt=(new Date).toISOString(),n.auditLogs.unshift({id:"LOG"+Date.now(),timestamp:(new Date).toISOString(),action:"INVOICE_STATUS_CHANGED",detail:`${i.number} marked ${t}`,user:"Admin"}),saveDB(n),showToast(`${i.number} marked ${t}`,"success"),openInvoiceDetail(e))}function deleteInvoiceRecord(e){if(!confirm("Delete this invoice? This cannot be undone."))return;const t=getDB(),n=t.invoices.find(t=>t.id===e);t.invoices=t.invoices.filter(t=>t.id!==e),n&&t.auditLogs.unshift({id:"LOG"+Date.now(),timestamp:(new Date).toISOString(),action:"INVOICE_DELETED",detail:`${n.number} deleted`,user:"Admin"}),saveDB(t),closeModal(),showToast("Invoice deleted","info"),"undefined"!=typeof currentView&&"invoices"===currentView&&renderView()}function openInvoiceEditor(e){const t=getDB(),n=getAppSettings(),i=e?t.invoices.find(t=>t.id===e):null,o=i||{id:null,customerId:null,customerName:"",customerEmail:"",customerPhone:"",customerAddress:"",customerCityStateZip:"",vehicleInfo:"",poNumber:"",invoiceDate:(new Date).toISOString().split("T")[0],dueDate:new Date(Date.now()+864e5*(Number(n.invoiceDueDays)||30)).toISOString().split("T")[0],status:"draft",lineItems:[{description:"",partNumber:"",qty:1,unitPrice:""}],laborItems:[{description:"",hours:"",rate:n.defaultLaborRate||95}],taxRate:null!=n.defaultTax?n.defaultTax:8,discount:0,notes:n.invoiceNotes||"Thank you for your business!",terms:n.invoiceTerms||"Payment due within 30 days of invoice date."},s=i?_invLaborItems(i):o.laborItems,a=document.getElementById("modalContainer"),l=document.getElementById("modalContent");a.classList.remove("hidden");const r=t.customers.map(e=>`<option value="${e.id}" ${o.customerId===e.id?"selected":""}>${_invEsc(e.name)}</option>`).join("");l.innerHTML=`\n    <div class="p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <h3 class="text-lg font-bold text-white">${i?"Edit "+_invEsc(i.number):"New Invoice"}</h3>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n      <form id="invoiceForm" onsubmit="saveInvoiceForm(event, '${o.id||""}')" class="space-y-4">\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Link to Customer (optional — auto-fills contact info)</label>\n          <select id="inv_customerId" onchange="_invFillFromCustomer(this.value)" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n            <option value="">Custom / one-off</option>\n            ${r}\n          </select>\n        </div>\n        <div class="grid grid-cols-2 gap-3">\n          <div><label class="text-xs text-slate-400 mb-1 block">Customer Name *</label><input id="inv_customerName" required value="${_invEsc(o.customerName)}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Email</label><input id="inv_customerEmail" type="email" value="${_invEsc(o.customerEmail)}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Phone</label><input id="inv_customerPhone" type="tel" value="${_invEsc(o.customerPhone)}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Vehicle</label><input id="inv_vehicleInfo" value="${_invEsc(o.vehicleInfo)}" placeholder="2010 Honda Pilot 3.5L V6" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n        </div>\n        <div class="grid grid-cols-2 gap-3">\n          <div><label class="text-xs text-slate-400 mb-1 block">Street</label><input id="inv_customerAddress" value="${_invEsc(o.customerAddress)}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">City, State, ZIP</label><input id="inv_customerCSZ" value="${_invEsc(o.customerCityStateZip)}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n        </div>\n\n        <div class="grid grid-cols-3 gap-3">\n          <div><label class="text-xs text-slate-400 mb-1 block">Status</label>\n            <select id="inv_status" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n              ${["draft","sent","paid","overdue","void"].map(e=>`<option value="${e}" ${o.status===e?"selected":""}>${e.charAt(0).toUpperCase()+e.slice(1)}</option>`).join("")}\n            </select>\n          </div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Invoice Date</label><input id="inv_invoiceDate" type="date" value="${o.invoiceDate}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Due Date</label><input id="inv_dueDate" type="date" value="${o.dueDate}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n        </div>\n\n        <div>\n          <div class="flex items-center justify-between mb-2">\n            <label class="text-xs text-slate-400">Parts</label>\n            <button type="button" onclick="_invAddLine()" class="text-xs text-blue-400 flex items-center gap-1"><i class="ph-bold ph-plus"></i> Add part</button>\n          </div>\n          <div id="invLineItems" class="space-y-2">\n            ${(o.lineItems||[]).map(e=>_invLineRowHtml(e)).join("")}\n          </div>\n        </div>\n\n        <div>\n          <div class="flex items-center justify-between mb-2">\n            <label class="text-xs text-slate-400">Labor <span class="text-slate-500">(description &middot; hours &middot; $/hr)</span></label>\n            <button type="button" onclick="_invAddLabor()" class="text-xs text-blue-400 flex items-center gap-1"><i class="ph-bold ph-plus"></i> Add labor</button>\n          </div>\n          <div id="invLaborItems" class="space-y-2">\n            ${s.map(e=>_invLaborRowHtml(e)).join("")}\n          </div>\n        </div>\n\n        <div class="grid grid-cols-2 gap-3">\n          <div><label class="text-xs text-slate-400 mb-1 block">Sales Tax %</label><input id="inv_taxRate" type="number" step="0.01" min="0" value="${o.taxRate}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n          <div><label class="text-xs text-slate-400 mb-1 block">Discount $</label><input id="inv_discount" type="number" step="0.01" min="0" value="${o.discount}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white"></div>\n        </div>\n\n        <div><label class="text-xs text-slate-400 mb-1 block">Notes to customer</label><textarea id="inv_notes" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${_invEsc(o.notes)}</textarea></div>\n        <div><label class="text-xs text-slate-400 mb-1 block">Terms</label><textarea id="inv_terms" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${_invEsc(o.terms)}</textarea></div>\n\n        <div class="flex gap-2 pt-2">\n          <button type="submit" class="btn-primary flex-1 py-3 rounded-lg text-sm font-semibold text-white">\n            <i class="ph-bold ph-check-circle"></i> Save Invoice\n          </button>\n          <button type="button" onclick="closeModal()" class="glass-input px-4 py-3 rounded-lg text-sm text-slate-300">Cancel</button>\n        </div>\n      </form>\n    </div>\n  `}function _invLineRowHtml(e){return`\n    <div class="inv-line-row grid grid-cols-12 gap-2 items-center">\n      <input class="inv-li-desc col-span-5 glass-input px-2 py-2 rounded-lg text-xs text-white" placeholder="Description (type to search inventory)" autocomplete="off" value="${_invEsc((e=e||{description:"",partNumber:"",qty:1,unitPrice:""}).description)}">\n      <input class="inv-li-part col-span-3 glass-input px-2 py-2 rounded-lg text-xs text-white" placeholder="Part #" autocomplete="off" value="${_invEsc(e.partNumber)}">\n      <input class="inv-li-qty col-span-1 glass-input px-2 py-2 rounded-lg text-xs text-white" type="number" min="0" value="${e.qty||1}">\n      <input class="inv-li-price col-span-2 glass-input px-2 py-2 rounded-lg text-xs text-white" type="number" step="0.01" min="0" placeholder="0.00" value="${e.unitPrice||""}">\n      <button type="button" onclick="this.closest('.inv-line-row').remove()" class="col-span-1 text-slate-500 hover:text-red-400"><i class="ph ph-x"></i></button>\n    </div>\n  `}function _invAddLine(){const e=document.getElementById("invLineItems"),t=document.createElement("div");t.innerHTML=_invLineRowHtml(null),e.appendChild(t.firstElementChild)}function _invLaborRowHtml(e){const t="function"==typeof getAppSettings&&getAppSettings().defaultLaborRate||95;return`\n    <div class="inv-labor-row grid grid-cols-12 gap-2 items-center">\n      <input class="inv-lb-desc col-span-6 glass-input px-2 py-2 rounded-lg text-xs text-white" placeholder="Description (e.g. Brake pad install)" value="${_invEsc((e=e||{description:"",hours:"",rate:t}).description)}">\n      <input class="inv-lb-hours col-span-2 glass-input px-2 py-2 rounded-lg text-xs text-white" type="number" step="0.25" min="0" placeholder="Hrs" value="${e.hours||""}">\n      <input class="inv-lb-rate col-span-3 glass-input px-2 py-2 rounded-lg text-xs text-white" type="number" step="0.01" min="0" placeholder="$/hr" value="${0===e.rate||e.rate?e.rate:t}">\n      <button type="button" onclick="this.closest('.inv-labor-row').remove()" class="col-span-1 text-slate-500 hover:text-red-400"><i class="ph ph-x"></i></button>\n    </div>\n  `}function _invAddLabor(){const e=document.getElementById("invLaborItems"),t=document.createElement("div");t.innerHTML=_invLaborRowHtml(null),e.appendChild(t.firstElementChild)}function _invFillFromCustomer(e){if(!e)return;const t=getDB(),n=t.customers.find(t=>t.id===e);if(!n)return;document.getElementById("inv_customerName").value=n.name||"",document.getElementById("inv_customerEmail").value=n.email||"",document.getElementById("inv_customerPhone").value=n.phone||"";const[i,o]=_invSplitAddress(n.address);document.getElementById("inv_customerAddress").value=i,document.getElementById("inv_customerCSZ").value=o;const s=t.vehicles.find(t=>t.customerId===e);s&&(document.getElementById("inv_vehicleInfo").value=`${s.year} ${s.make} ${s.model}`)}function saveInvoiceForm(e,t){e.preventDefault();const n=getDB(),i=Array.from(document.querySelectorAll("#invLineItems .inv-line-row")).map(e=>({description:e.querySelector(".inv-li-desc").value.trim(),partNumber:e.querySelector(".inv-li-part").value.trim(),qty:Number(e.querySelector(".inv-li-qty").value)||0,unitPrice:Number(e.querySelector(".inv-li-price").value)||0})).filter(e=>e.description||e.unitPrice>0),o=Array.from(document.querySelectorAll("#invLaborItems .inv-labor-row")).map(e=>({description:e.querySelector(".inv-lb-desc").value.trim(),hours:Number(e.querySelector(".inv-lb-hours").value)||0,rate:Number(e.querySelector(".inv-lb-rate").value)||0})).filter(e=>e.description||e.hours>0);if(0===i.length&&0===o.length)return void showToast("Add at least one part or labor line","warning");const s=o.reduce((e,t)=>e+t.hours,0),a=o.reduce((e,t)=>e+t.hours*t.rate,0),l={customerId:document.getElementById("inv_customerId").value||null,customerName:document.getElementById("inv_customerName").value,customerEmail:document.getElementById("inv_customerEmail").value,customerPhone:document.getElementById("inv_customerPhone").value,customerAddress:document.getElementById("inv_customerAddress").value,customerCityStateZip:document.getElementById("inv_customerCSZ").value,vehicleInfo:document.getElementById("inv_vehicleInfo").value,status:document.getElementById("inv_status").value,invoiceDate:document.getElementById("inv_invoiceDate").value,dueDate:document.getElementById("inv_dueDate").value,lineItems:i,laborItems:o,laborHours:s,laborRate:s?Math.round(a/s*100)/100:0,taxRate:Number(document.getElementById("inv_taxRate").value)||0,discount:Number(document.getElementById("inv_discount").value)||0,notes:document.getElementById("inv_notes").value,terms:document.getElementById("inv_terms").value};if(n.invoices||(n.invoices=[]),t){const e=n.invoices.findIndex(e=>e.id===t);e>=0&&(n.invoices[e]=Object.assign({},n.invoices[e],l,{updatedAt:(new Date).toISOString()}),n.auditLogs.unshift({id:"LOG"+Date.now(),timestamp:(new Date).toISOString(),action:"INVOICE_UPDATED",detail:`${n.invoices[e].number} updated`,user:"Admin"}))}else{const e=Object.assign({},l,{id:_invGenId(),number:_invNextNumber(n),createdAt:(new Date).toISOString(),updatedAt:(new Date).toISOString()});n.invoices.push(e),n.auditLogs.unshift({id:"LOG"+Date.now(),timestamp:(new Date).toISOString(),action:"INVOICE_CREATED",detail:`${e.number} created for ${e.customerName}`,user:"Admin"})}saveDB(n),closeModal(),showToast(t?"Invoice updated":"Invoice created","success"),"undefined"!=typeof currentView&&"invoices"===currentView&&renderView()}function createInvoiceFromSale(e){const t=getDB(),n=t.sales.find(t=>t.id===e);if(!n)return;const i=t.customers.find(e=>e.id===n.customerId),o=t.vehicles.find(e=>e.id===n.vehicleId),s=getAppSettings(),a={id:null,customerId:n.customerId,customerName:i?i.name:"",customerEmail:i?i.email:"",customerPhone:i?i.phone:"",customerAddress:i?_invSplitAddress(i.address)[0]:"",customerCityStateZip:i?_invSplitAddress(i.address)[1]:"",vehicleInfo:o?`${o.year} ${o.make} ${o.model}`:"",poNumber:n.id,invoiceDate:(new Date).toISOString().split("T")[0],dueDate:new Date(Date.now()+864e5*(Number(s.invoiceDueDays)||30)).toISOString().split("T")[0],status:"Completed"===n.status?"paid":"draft",lineItems:(n.lineItems||[]).map(e=>({description:e.name,partNumber:e.partNumber,qty:e.qty,unitPrice:e.unitPrice})),laborItems:(Number(n.laborHours)||0)>0?[{description:"Labor",hours:Number(n.laborHours),rate:Number(n.laborRate)||s.defaultLaborRate||95}]:[],taxRate:null!=s.defaultTax?s.defaultTax:8,discount:0,notes:s.invoiceNotes||"Thank you for your business!",terms:s.invoiceTerms||"Payment due within 30 days of invoice date."};_invPendingPrefill=a,closeModal(),openInvoiceEditor(null)}let _invPendingPrefill=null;!function(){const e=openInvoiceEditor;openInvoiceEditor=function(t){if(e(t),!t&&_invPendingPrefill){const e=_invPendingPrefill;_invPendingPrefill=null,document.getElementById("inv_customerName").value=e.customerName||"",document.getElementById("inv_customerEmail").value=e.customerEmail||"",document.getElementById("inv_customerPhone").value=e.customerPhone||"",document.getElementById("inv_customerAddress").value=e.customerAddress||"",document.getElementById("inv_customerCSZ").value=e.customerCityStateZip||"",document.getElementById("inv_vehicleInfo").value=e.vehicleInfo||"",document.getElementById("inv_status").value=e.status||"draft";document.getElementById("invLaborItems").innerHTML=(e.laborItems&&e.laborItems.length?e.laborItems:[null]).map(e=>_invLaborRowHtml(e)).join("");document.getElementById("invLineItems").innerHTML=(e.lineItems||[]).map(e=>_invLineRowHtml(e)).join(""),e.customerId&&(document.getElementById("inv_customerId").value=e.customerId)}}}();const INV_PDF={black:[14,16,15],accent:[32,84,114],accentLt:[96,160,198],tint:[221,232,239],ink:[38,42,46],grid:[140,150,158],zebra:[236,240,243],muted:[110,116,122]};function _invFitText(e,t,n,i,o){for(e.setFontSize(i);i>o&&e.getTextWidth(t)>n;)i-=.5,e.setFontSize(i);return i}function _invBuildPDFDoc(e){const t=INV_PDF,{subtotal:n,laborTotal:i,preTax:o,tax:s,total:a}=_invTotals(e),l=getAppSettings(),r=new(0,window.jspdf.jsPDF)({unit:"mm",format:"letter"}),c=r.internal.pageSize.getWidth(),u=r.internal.pageSize.getHeight(),d=10,m=c-20,p=[33.5,95.5,32,m-33.5-95.5-32],v=d+p[0]+p[1],x=5.5;r.setFont("helvetica","normal"),r.setTextColor(...t.ink);r.setFillColor(...t.black),r.rect(d,9,m,38,"F"),r.setFillColor(...t.accent),r.rect(d,47,m,2.2,"F");const b=l.bizName||"Zempel Auto",g=window.ZEMPEL_LOGO_PNG;let h=!1;if(g){const e=29,t=e*g.w/g.h;try{r.addImage(g.data,"PNG",17,9+(38-e)/2,t,e),h=!0}catch(e){console.warn("Invoice logo failed:",e)}}h||(r.setFont("helvetica","bold"),r.setFontSize(24),r.setTextColor(255,255,255),r.text(b.toUpperCase(),17,31));const f=d+m-7;r.setFont("helvetica","bold"),r.setFontSize(28),r.setTextColor(255,255,255),r.text("INVOICE",f,23.5,{align:"right"}),r.setFillColor(...t.accentLt),r.rect(f-30,26.5,30,.7,"F"),r.setFont("helvetica","normal"),r.setFontSize(8.5),r.setTextColor(205,210,214);[[l.bizPhone,l.bizFax?"Fax "+l.bizFax:""].filter(Boolean).join("   |   "),[l.bizEmail,l.bizWebsite].filter(Boolean).join("   |   "),l.bizAddress||""].forEach((e,t)=>{e&&r.text(String(e),f,32.5+5*t,{align:"right"})});const y=52.2;r.setDrawColor(...t.accent),r.setLineWidth(.9),r.rect(d,y,m,52,"S");const _=e=>61.2+9.5*e,w=48.5,I=(e,n,i,o,s,a)=>{r.setFont("helvetica","normal"),r.setFontSize(8.5),r.setTextColor(...t.ink),r.text(e,i,s);const l=r.getTextWidth(e)+1.5;n&&(r.setFontSize(9.5),_invFitText(r,String(n),o-l,9.5,6.5),r.text(String(n),i+l,s)),a&&(r.setDrawColor(...t.ink),r.setLineWidth(.25),r.line(i,s+1.9,i+o,s+1.9))};r.setFont("helvetica","bold"),r.setFontSize(12),r.setTextColor(...t.ink),r.text("BILL TO",14,_(0)),I("Invoice Number:",e.number,14,w,_(1),!0),I("Date Issued:",_invFmtDate(e.invoiceDate),14,w,_(2),!0),I("Due Date:",_invFmtDate(e.dueDate),14,w,_(3),!0),I("Status:",(e.status||"draft").toUpperCase(),14,w,_(4),!1);let $=e.customerAddress||"",k=e.customerCityStateZip||"";if(!k){const e=_invSplitAddress($);$=e[0],k=e[1]}I("Name:",e.customerName||"Unknown",69,84,_(0),!0),I("Street:",$,69,84,_(1),!0),I("City, State, ZIP:",k,69,84,_(2),!0),I("Phone:",e.customerPhone||"",69,84,_(3),!0),I("Vehicle:",e.vehicleInfo||"",69,84,_(4),!1);const S=157.5,L=m-147.5-4;r.setFont("helvetica","normal"),r.setFontSize(12),r.setTextColor(...t.ink),r.text("INVOICE TOTAL",S+L/2,_(0),{align:"center"}),r.setDrawColor(...t.accent),r.setLineWidth(.5),r.rect(S,65.2,L,34,"S");const D="$"+_invMoney(a);_invFitText(r,D,L-4,24,11),r.text(D,S+L/2,86.2,{align:"center"});const N=(e,n)=>{r.setFont("helvetica","bold"),r.setFontSize(11),r.setTextColor(...t.ink),r.text(e,c/2,n,{align:"center"})},E=e=>Array.from({length:Math.max(0,e)},()=>["","","",""]),T=(e,n,i)=>(r.autoTable({startY:i,margin:{left:d,right:d,top:12,bottom:15},tableWidth:m,head:[e],body:n,theme:"grid",styles:{font:"helvetica",fontSize:9,textColor:t.ink,lineColor:t.grid,lineWidth:.2,cellPadding:{top:1.2,bottom:1.2,left:2,right:2},minCellHeight:x,valign:"middle"},headStyles:{fillColor:t.accent,textColor:[255,255,255],fontStyle:"bold",fontSize:9.5,halign:"center"},columnStyles:{0:{cellWidth:p[0],halign:"center"},1:{cellWidth:p[1]},2:{cellWidth:p[2],halign:"right"},3:{cellWidth:p[3],halign:"right"}},didParseCell:e=>{"body"===e.section&&(e.cell.styles.fillColor=e.row.index%2?t.zebra:[255,255,255])}}),r.lastAutoTable.finalY),F=(e,n,i,o)=>{const s=o?t.black:t.tint;return r.setFillColor(...s),r.setDrawColor(...t.grid),r.setLineWidth(.2),r.rect(v,e,p[2],x,"FD"),r.rect(v+p[2],e,p[3],x,"FD"),r.setFont("helvetica",o?"bold":"normal"),r.setFontSize(o?10:9.5),r.setTextColor(...o?[255,255,255]:t.ink),r.text(n,v+p[2]/2,e+2.75+1.3,{align:"center"}),r.text(i,v+p[2]+p[3]-2,e+2.75+1.3,{align:"right"}),r.setTextColor(...t.ink),e+x},P=(e,t)=>e+t>u-15?(r.addPage(),14):e,C=(e.lineItems||[]).map(e=>{const t=(e.description||"")+(e.partNumber?(e.description?"   ":"")+"#"+e.partNumber:""),n=Number(e.qty)||0,i=Number(e.unitPrice)||0;return[_invNum(n),t,"$"+_invMoney(i),"$"+_invMoney(n*i)]});let A=111.2;N("PARTS",A),A=T(["Quantity","Part Description","Unit Price","Amount"],C.concat(E(5-C.length)),A+2),A=P(A,x),A=F(A,"Total Products","$"+_invMoney(n),!1);const B=_invLaborItems(e).map(e=>{const t=Number(e.hours)||0,n=Number(e.rate)||0;return[_invNum(t),e.description||"","$"+_invMoney(n),"$"+_invMoney(t*n)]});A=P(A+6,24.5),N("LABOR",A),A=T(["Hour","Description","$ / Hour","Amount"],B.concat(E(5-B.length)),A+2);const R=Number(e.discount)||0;A=P(A,x*(4+(R>0?1:0))),A=F(A,"Total Labor","$"+_invMoney(i),!1),A=F(A,"Subtotal","$"+_invMoney(o),!1),R>0&&(A=F(A,"Discount","-$"+_invMoney(R),!1)),A=F(A,"Sales Tax"+(e.taxRate?" ("+_invNum(e.taxRate)+"%)":""),"$"+_invMoney(s),!1),A=F(A,"TOTAL","$"+_invMoney(a),!0);let j=Number(l.invoiceDueDays)||30;if(e.invoiceDate&&e.dueDate){const t=Math.round((new Date(e.dueDate+"T00:00:00")-new Date(e.invoiceDate+"T00:00:00"))/864e5);!isNaN(t)&&t>=0&&(j=t)}const z=e.terms&&!/^payment due within \d+ days/i.test(e.terms.trim())?e.terms:"";r.setFont("helvetica","normal"),r.setFontSize(10);const O="Comments or Special Instructions:",H=12+r.getTextWidth(O)+2,M=r.splitTextToSize(e.notes||"",d+m-H).slice(0,1)[0]||"",q=e.notes?r.splitTextToSize(e.notes.slice(M.length).trim(),m-4).filter(Boolean):[],U=z?r.splitTextToSize("Terms: "+z,m-4):[],V=7+5.5*Math.max(1,q.length)+(U.length?3+3.5*U.length:0)+(e.poNumber?6:0)+2;A+=5,A+V>u-15&&(r.addPage(),A=16),r.setTextColor(...t.ink),r.text(j>0?`Payment is due within ${j} days.`:"Payment is due upon receipt.",12,A),r.setDrawColor(...t.ink),r.setLineWidth(.25),r.line(d,A+2,v,A+2),A+=7,r.text(O,12,A),r.text(M,H,A),r.line(H,A+1.9,d+m,A+1.9),q.forEach(e=>{A+=5.5,r.text(e,12,A),r.line(d,A+1.9,d+m,A+1.9)}),q.length||(A+=5.5,r.line(d,A+1.9,d+m,A+1.9)),r.setFontSize(7.5),r.setTextColor(...t.muted),U.length&&(A+=6,r.text(U,12,A),A+=3.5*(U.length-1)),e.poNumber&&(A+=6,r.text("Ref: "+e.poNumber,12,A));const Z=r.getNumberOfPages(),W=[b,l.bizPhone,l.bizEmail,l.bizWebsite].filter(Boolean).join("   |   ");for(let n=1;n<=Z;n++)r.setPage(n),r.setFillColor(...t.accent),r.rect(d,u-12.5,m,.6,"F"),r.setFont("helvetica","normal"),r.setFontSize(7.5),r.setTextColor(...t.muted),r.text(W,c/2,u-8,{align:"center"}),Z>1&&r.text(`${e.number}  -  Page ${n} of ${Z}`,c/2,u-4.5,{align:"center"});return r}function generateInvoicePDF(e,t){window.PCLib.load("jspdf").then(function(){const n=getDB().invoices.find(t=>t.id===e);if(!n)return;const i=_invBuildPDFDoc(n);i&&(t?(i.autoPrint(),window.open(i.output("bloburl"),"_blank")):(i.save(n.number+".pdf"),showToast("Invoice PDF downloaded","success")))})}async function shareInvoiceRecord(e){await window.PCLib.load("jspdf");const t=getDB().invoices.find(t=>t.id===e);if(!t)return;const{total:n}=_invTotals(t),i=getAppSettings(),o=`Invoice ${t.number} from ${i.bizName||"Zempel Auto"} — $${n.toFixed(2)}, due ${_invFmtDate(t.dueDate)}.`;if(!(!navigator.share||!navigator.canShare)){const e=_invBuildPDFDoc(t);if(e)try{const n=e.output("blob"),i=new File([n],`${t.number}.pdf`,{type:"application/pdf"});if(navigator.canShare({files:[i]}))return await navigator.share({title:`Invoice ${t.number}`,text:o,files:[i]}),void showToast("Invoice shared","success")}catch(e){if(e&&"AbortError"===e.name)return;console.warn("[shareInvoiceRecord] navigator.share failed, falling back:",e)}}generateInvoicePDF(e,!1),showToast("Sharing not supported here — PDF downloaded. Use Email or Text below to send it.","info")}function emailInvoiceRecord(e){const t=getDB().invoices.find(t=>t.id===e);if(!t)return;const{total:n}=_invTotals(t),i=getAppSettings(),o=encodeURIComponent(`Invoice ${t.number} from ${i.bizName||"Zempel Auto"}`),s=encodeURIComponent(`Hi ${t.customerName||""},\n\nYour invoice ${t.number} for $${n.toFixed(2)} is ready. Due ${_invFmtDate(t.dueDate)}.\n\n${t.notes||""}\n\n${i.bizName||"Zempel Auto"}\n${i.bizPhone||""} ${i.bizEmail||""}`);generateInvoicePDF(e,!1),showToast("PDF downloaded — attach it in the email that just opened","info"),window.location.href=`mailto:${t.customerEmail||""}?subject=${o}&body=${s}`}function smsInvoiceRecord(e){const t=getDB().invoices.find(t=>t.id===e);if(!t)return;const{total:n}=_invTotals(t),i=getAppSettings(),o=encodeURIComponent(`${i.bizName||"Zempel Auto"}: Invoice ${t.number} for $${n.toFixed(2)} is ready, due ${_invFmtDate(t.dueDate)}. Questions? ${i.bizPhone||i.bizEmail||""}`);window.location.href=`sms:${t.customerPhone||""}?body=${o}`}const _invLookup={menu:null,input:null,items:[],active:-1,token:0,timer:null,abort:null};function _invNorm(e){return String(null==e?"":e).toLowerCase().replace(/[^a-z0-9]/g,"")}function _invSearchLocal(e){const t=getDB(),n=e.toLowerCase().split(/\s+/).filter(Boolean),i=_invNorm(e),o=e=>n.every(t=>e.includes(t))||i.length>=3&&_invNorm(e).includes(i),s=e=>{const t=_invNorm(e);return t&&t===i?0:t&&t.startsWith(i)?1:2},a=[],l=new Set;return(t.inventory||[]).forEach(e=>{const t=[e.partNumber,e.name,e.brand,e.barcode,e.category].join(" ").toLowerCase();o(t)&&(l.add(_invNorm(e.partNumber)),a.push({src:"Inventory",rank:s(e.partNumber),description:e.name||"",partNumber:e.partNumber||"",brand:e.brand||"",price:Number(e.price)||0,stock:Number(e.stock)}))}),(t.retailerPrices||[]).forEach(e=>{if(!e||l.has(_invNorm(e.partNumber)))return;if(!o([e.partNumber,e.name].join(" ").toLowerCase()))return;const t=[e.rockauto,e.oreilly,e.napa,e.autozone,e.advance,e.carquest].map(Number).filter(e=>e>0);a.push({src:"Price book",rank:s(e.partNumber)+.5,description:e.name||"",partNumber:e.partNumber||"",brand:"",price:Number(e.ourPrice)||0,marketLow:t.length?Math.min.apply(null,t):0})}),a.sort((e,t)=>e.rank-t.rank||(t.stock>0)-(e.stock>0)),a.slice(0,8)}function _invExternalEnabled(){try{return!!getAppSettings().partsLookupEnabled}catch(e){return!1}}async function _invSearchExternal(e,t){return[];const n=window.__PARTS_LOOKUP_URL||"undefined"!=typeof RockAutoFetch&&RockAutoFetch.CONFIG.baseUrl;if(!n)return[];const i=await fetch(new URL("/v1/parts/search",n).toString()+"?q="+encodeURIComponent(e),{signal:t,headers:{Accept:"application/json"},credentials:"omit"});if(!i.ok)return[];const o=await i.json();return(Array.isArray(o.results)?o.results:[]).slice(0,8).map(e=>({src:String(e.supplier||"Supplier"),description:String(e.description||""),partNumber:String(e.partNumber||""),brand:String(e.brand||""),price:Number(e.price)||0,available:e.available}))}function _invLookupHide(){_invLookup.menu&&(_invLookup.menu.remove(),_invLookup.menu=null),_invLookup.items=[],_invLookup.active=-1,_invLookup.token++,_invLookup.abort&&(_invLookup.abort.abort(),_invLookup.abort=null)}function _invLookupRender(e,t,n){if(!_invLookup.menu){const t=document.createElement("div");t.id="invLookupMenu",t.setAttribute("role","listbox"),t.style.cssText="position:absolute;left:0;right:0;top:100%;z-index:80;margin-top:4px;max-height:260px;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.55)",t.addEventListener("mousedown",e=>{const t=e.target.closest("[data-i]");t&&(e.preventDefault(),_invLookupPick(Number(t.dataset.i)))}),e.style.position="relative",e.appendChild(t),_invLookup.menu=t}const i=_invLookup.menu;if(i.textContent="",_invLookup.items=t,t.forEach((e,t)=>{const n=document.createElement("div");n.dataset.i=t,n.setAttribute("role","option"),n.style.cssText="padding:8px 10px;cursor:pointer;border-bottom:1px solid #1e293b;"+(t===_invLookup.active?"background:#1e293b;":"");const o=document.createElement("div");o.style.cssText="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#fff";const s=document.createElement("span");s.textContent=e.description||e.partNumber||"Part";const a=document.createElement("span");a.style.cssText="color:#4ade80;font-weight:600;white-space:nowrap",a.textContent=e.price>0?"$"+e.price.toFixed(2):"",o.append(s,a);const l=document.createElement("div");l.style.cssText="font-size:11px;color:#94a3b8;margin-top:2px";const r=[e.partNumber,e.brand,e.src];"Inventory"===e.src&&isFinite(e.stock)&&r.push(e.stock>0?e.stock+" in stock":"OUT OF STOCK"),e.marketLow&&r.push("market low $"+e.marketLow.toFixed(2)),!1===e.available&&r.push("unavailable"),l.textContent=r.filter(Boolean).join("  ·  "),"Inventory"===e.src&&isFinite(e.stock)&&e.stock<=0&&(l.style.color="#f87171"),n.append(o,l),i.appendChild(n)}),n){const e=document.createElement("div");e.style.cssText="padding:7px 10px;font-size:11px;color:#64748b",e.textContent=n,i.appendChild(e)}t.length||n||_invLookupHide()}function _invLookupPick(e){const t=_invLookup.items[e],n=_invLookup.input;if(!t||!n)return;const i=n.closest(".inv-line-row");if(_invLookupHide(),!i)return;i.querySelector(".inv-li-desc").value=t.description,i.querySelector(".inv-li-part").value=t.partNumber,t.price>0&&(i.querySelector(".inv-li-price").value=t.price.toFixed(2));const o=i.querySelector(".inv-li-qty");Number(o.value)||(o.value=1),"Inventory"===t.src&&isFinite(t.stock)&&t.stock<=0&&showToast(t.partNumber+" shows 0 in stock","warning"),o.focus(),o.select()}async function _invLookupRun(e){const t=e.closest(".inv-line-row"),n=e.value.trim();if(!t||n.length<2)return void _invLookupHide();_invLookup.input=e;const i=++_invLookup.token;_invLookup.abort&&(_invLookup.abort.abort(),_invLookup.abort=null);const o=_invSearchLocal(n);_invLookup.active=-1;const s=_invExternalEnabled();if(_invLookupRender(t,o,s?"Searching supplier catalog…":o.length?"":"No match in inventory — keep typing to enter it manually"),!s)return;const a=new AbortController;_invLookup.abort=a;try{const e=await _invSearchExternal(n,a.signal);if(i!==_invLookup.token)return;_invLookupRender(t,o.concat(e),e.length?"":"No supplier results")}catch(e){if(i!==_invLookup.token||e&&"AbortError"===e.name)return;_invLookupRender(t,o,"Supplier catalog unavailable")}}function invoiceSettingsCardHtml(){const e=getAppSettings();return`\n    <div class="glass-card rounded-2xl p-6">\n      <h3 class="text-base font-bold text-white mb-5 flex items-center gap-2">\n        <i class="ph-bold ph-receipt text-cyan-400"></i> Invoicing\n      </h3>\n      <div class="space-y-3">\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default due period (days)</label>\n          <input id="inv_set_dueDays" type="number" min="1" value="${e.invoiceDueDays||30}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default notes to customer</label>\n          <textarea id="inv_set_notes" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceNotes||"Thank you for your business!"}</textarea>\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default terms</label>\n          <textarea id="inv_set_terms" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceTerms||"Payment due within 30 days of invoice date."}</textarea>\n        </div>\n        <p class="text-[11px] text-slate-500">Business name, logo, phone, email, address, and tax rate come from your Business Profile above — invoices reuse those automatically.</p>\n        <button onclick="saveInvoiceSettings()" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white mt-1">Save Invoice Defaults</button>\n      </div>\n    </div>\n  `}function saveInvoiceSettings(){saveAppSettings({invoiceDueDays:parseInt(document.getElementById("inv_set_dueDays").value)||30,invoiceNotes:document.getElementById("inv_set_notes").value,invoiceTerms:document.getElementById("inv_set_terms").value}),showToast("Invoice defaults saved","success")}!function(){if("undefined"==typeof document||document.__invLookupBound)return;document.__invLookupBound=!0;const e=e=>e&&e.matches&&e.matches(".inv-li-desc, .inv-li-part");document.addEventListener("input",t=>{if(!e(t.target))return;clearTimeout(_invLookup.timer);const n=_invExternalEnabled()?300:80;_invLookup.timer=setTimeout(()=>_invLookupRun(t.target),n)}),document.addEventListener("keydown",t=>{if(!_invLookup.menu||!e(t.target))return;const n=_invLookup.items.length;if("ArrowDown"===t.key||"ArrowUp"===t.key){if(!n)return;t.preventDefault(),_invLookup.active="ArrowDown"===t.key?Math.min(n-1,_invLookup.active+1):Math.max(0,_invLookup.active-1),Array.from(_invLookup.menu.querySelectorAll("[data-i]")).forEach((e,t)=>{e.style.background=t===_invLookup.active?"#1e293b":"",t===_invLookup.active&&e.scrollIntoView({block:"nearest"})})}else"Enter"===t.key&&_invLookup.active>=0?(t.preventDefault(),_invLookupPick(_invLookup.active)):"Escape"===t.key&&(t.stopPropagation(),_invLookupHide())},!0),document.addEventListener("mousedown",t=>{!_invLookup.menu||_invLookup.menu.contains(t.target)||e(t.target)||_invLookupHide()})}();
+function _invGenId() {
+  return "INV" + Date.now() + "-" + Math.random().toString(36).substr(2, 6);
+}
+function _invNextNumber(e) {
+  const t = (e.invoices || [])
+      .map((e) => parseInt(String(e.number || "").replace("INV-", ""), 10))
+      .filter((e) => !isNaN(e)),
+    n = (t.length ? Math.max(...t) : 1e3) + 1;
+  return "INV-" + String(n);
+}
+function _invEsc(e) {
+  return null == e
+    ? ""
+    : String(e)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+function escId(e) {
+  return String(null == e ? "" : e)
+    .replace(/\\/g, "\\\\")
+    .replace(/'/g, "\\'")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+function _invLaborItems(e) {
+  if (Array.isArray(e.laborItems)) return e.laborItems;
+  const t = Number(e.laborHours) || 0;
+  return t > 0
+    ? [{ description: "Labor", hours: t, rate: Number(e.laborRate) || 0 }]
+    : [];
+}
+function _invTotals(e) {
+  const t = (e.lineItems || []).reduce(
+      (e, t) => e + (Number(t.qty) || 0) * (Number(t.unitPrice) || 0),
+      0,
+    ),
+    n = _invLaborItems(e).reduce(
+      (e, t) => e + (Number(t.hours) || 0) * (Number(t.rate) || 0),
+      0,
+    ),
+    i = t + n,
+    o = Math.max(0, i - (Number(e.discount) || 0)),
+    s = o * ((Number(e.taxRate) || 0) / 100);
+  return { subtotal: t, laborTotal: n, preTax: i, tax: s, total: o + s };
+}
+function _invMoney(e) {
+  return (Number(e) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+function _invNum(e) {
+  const t = Number(e) || 0;
+  return Number.isInteger(t) ? String(t) : String(Math.round(100 * t) / 100);
+}
+function _invSplitAddress(e) {
+  const t = String(e || "").trim();
+  if (!t) return ["", ""];
+  const n = t.indexOf(",");
+  return n < 0 ? [t, ""] : [t.slice(0, n).trim(), t.slice(n + 1).trim()];
+}
+function _invStatusBadge(e) {
+  const t = {
+    draft: "bg-slate-500/20 text-slate-300",
+    sent: "bg-blue-400/20 text-blue-400",
+    paid: "bg-green-400/20 text-green-400",
+    overdue: "bg-red-400/20 text-red-400",
+    void: "bg-slate-600/20 text-slate-500",
+  };
+  return `<span class="badge ${t[e] || t.draft}">${(e || "draft").charAt(0).toUpperCase() + (e || "draft").slice(1)}</span>`;
+}
+function _invFmtDate(e) {
+  if (!e) return "—";
+  try {
+    return new Date(e + "T00:00:00").toLocaleDateString("en-US");
+  } catch (t) {
+    return e;
+  }
+}
+function sanitizeInvoices(e) {
+  e.invoices
+    ? e.invoices.forEach((e) => {
+        ((e.laborHours = Number(e.laborHours) || 0),
+          (e.laborRate = Number(e.laborRate) || 0),
+          (e.discount = Number(e.discount) || 0),
+          (e.taxRate = Number(e.taxRate) || 0),
+          Array.isArray(e.laborItems)
+            ? e.laborItems.forEach((e) => {
+                ((e.description = e.description || ""),
+                  (e.hours = Number(e.hours) || 0),
+                  (e.rate = Number(e.rate) || 0));
+              })
+            : (e.laborItems =
+                e.laborHours > 0
+                  ? [
+                      {
+                        description: "Labor",
+                        hours: e.laborHours,
+                        rate: e.laborRate,
+                      },
+                    ]
+                  : []),
+          e.lineItems &&
+            e.lineItems.forEach((e) => {
+              ((e.qty = Number(e.qty) || 0),
+                (e.unitPrice = Number(e.unitPrice) || 0));
+            }));
+      })
+    : (e.invoices = []);
+}
+function renderInvoices(e) {
+  const t = getDB().invoices || [],
+    n = ("undefined" != typeof searchQuery ? searchQuery : "").toLowerCase(),
+    i = n
+      ? t.filter(
+          (e) =>
+            (e.customerName || "").toLowerCase().includes(n) ||
+            (e.number || "").toLowerCase().includes(n),
+        )
+      : t,
+    o = (void 0 !== _invActiveFilter && _invActiveFilter) || "all",
+    s = "all" === o ? i : i.filter((e) => e.status === o),
+    a = t.reduce((e, t) => e + _invTotals(t).total, 0),
+    l = t.filter((e) => "paid" === e.status).length,
+    r = t.filter(
+      (e) =>
+        "paid" !== e.status &&
+        "void" !== e.status &&
+        e.dueDate &&
+        new Date(e.dueDate) < new Date(),
+    ).length;
+  e.innerHTML = `\n    <div class="animate-slide-in">\n      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">\n        <div>\n          <h2 class="text-2xl font-bold text-white">Invoices</h2>\n          <p class="text-sm text-slate-400">${t.length} total &middot; create, print, email, or text invoices to clients</p>\n        </div>\n        <div class="inv-list-actions">\n          <button onclick="printBlankInvoice()" class="glass-input inv-list-btn text-slate-200"><i class="ph-bold ph-printer"></i> Print blank invoice</button>\n          <button onclick="openInvoiceEditor(null)" class="btn-primary inv-list-btn text-white"><i class="ph-bold ph-plus"></i> New Invoice</button>\n        </div>\n      </div>\n\n      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Invoices</p>\n          <p class="text-xl font-bold text-blue-400">${t.length}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Value</p>\n          <p class="text-xl font-bold text-green-400">$${a.toFixed(2)}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Paid</p>\n          <p class="text-xl font-bold text-green-400">${l}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Overdue</p>\n          <p class="text-xl font-bold text-red-400">${r}</p>\n        </div>\n      </div>\n\n      <div class="seg mb-4" role="group" aria-label="Filter invoices by status">\n        ${["all", "draft", "sent", "paid", "overdue", "void"].map((e) => `\n          <button onclick="_invSetFilter('${e}')" class="seg-btn${o === e ? " active" : ""}" aria-pressed="${o === e}">${e}</button>\n        `).join("")}\n      </div>\n\n      <div class="space-y-3">\n        ${
+    0 === s.length
+      ? '<p class="text-center text-slate-500 py-12">No invoices' +
+        ("all" !== o
+          ? " with status: " + o
+          : " yet — create your first one above") +
+        "</p>"
+      : s
+          .slice()
+          .reverse()
+          .map((e) => {
+            const { total: t } = _invTotals(e);
+            return `\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName) || "Unnamed customer"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n            </div>\n          `;
+          })
+          .join("")
+  }\n      </div>\n    </div>\n  `;
+}
+let _invActiveFilter = "all";
+function _invSetFilter(e) {
+  ((_invActiveFilter = e),
+    renderInvoices(document.getElementById("mainContent")));
+}
+function openInvoiceDetail(e) {
+  const t = getDB().invoices.find((t) => t.id === e);
+  if (!t) return;
+  const {
+      subtotal: n,
+      laborTotal: i,
+      preTax: o,
+      tax: s,
+      total: a,
+    } = _invTotals(t),
+    l = _invLaborItems(t),
+    r = document.getElementById("modalContainer"),
+    c = document.getElementById("modalContent");
+  (r.classList.remove("hidden"),
+    (c.innerHTML = `\n    <div class="p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        ${s > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Sales Tax (${t.taxRate}%)</span><span class="text-sm text-white">$${s.toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n      </div>\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select onchange="updateInvoiceStatus('${escId(t.id)}', this.value)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
+}
+function updateInvoiceStatus(e, t) {
+  const n = getDB(),
+    i = n.invoices.find((t) => t.id === e);
+  i &&
+    ((i.status = t),
+    (i.updatedAt = new Date().toISOString()),
+    n.auditLogs.unshift({
+      id: "LOG" + Date.now(),
+      timestamp: new Date().toISOString(),
+      action: "INVOICE_STATUS_CHANGED",
+      detail: `${i.number} marked ${t}`,
+      user: "Admin",
+    }),
+    saveDB(n),
+    showToast(`${i.number} marked ${t}`, "success"),
+    openInvoiceDetail(e));
+}
+function deleteInvoiceRecord(e) {
+  if (!confirm("Delete this invoice? This cannot be undone.")) return;
+  const t = getDB(),
+    n = t.invoices.find((t) => t.id === e);
+  ((t.invoices = t.invoices.filter((t) => t.id !== e)),
+    n &&
+      t.auditLogs.unshift({
+        id: "LOG" + Date.now(),
+        timestamp: new Date().toISOString(),
+        action: "INVOICE_DELETED",
+        detail: `${n.number} deleted`,
+        user: "Admin",
+      }),
+    saveDB(t),
+    closeModal(),
+    showToast("Invoice deleted", "info"),
+    "undefined" != typeof currentView &&
+      "invoices" === currentView &&
+      renderView());
+}
+let _invRowSeq = 0;
+function _invRowId(prefix) {
+  _invRowSeq += 1;
+  return prefix + "-" + Date.now().toString(36) + "-" + _invRowSeq;
+}
+function _invField(label, controlHtml, hint) {
+  return `<div class="inv-field"><label class="inv-label" for="${controlHtml.match(/id="([^"]+)"/)[1]}">${label}</label>${controlHtml}${hint ? `<p class="inv-hint">${hint}</p>` : ""}</div>`;
+}
+function openInvoiceEditor(e) {
+  const t = getDB(),
+    n = getAppSettings(),
+    i = e ? t.invoices.find((t) => t.id === e) : null,
+    o = i || {
+      id: null,
+      customerId: null,
+      customerName: "",
+      customerEmail: "",
+      customerPhone: "",
+      customerAddress: "",
+      customerCityStateZip: "",
+      vehicleInfo: "",
+      poNumber: "",
+      invoiceDate: new Date().toISOString().split("T")[0],
+      dueDate: new Date(Date.now() + 864e5 * (Number(n.invoiceDueDays) || 30))
+        .toISOString()
+        .split("T")[0],
+      status: "draft",
+      lineItems: [{ description: "", partNumber: "", qty: 1, unitPrice: "" }],
+      laborItems: [
+        { description: "", hours: "", rate: n.defaultLaborRate || 95 },
+      ],
+      taxRate: null != n.defaultTax ? n.defaultTax : 8,
+      discount: 0,
+      notes: n.invoiceNotes || "Thank you for your business!",
+      terms: n.invoiceTerms || "Payment due within 30 days of invoice date.",
+    },
+    s = i ? _invLaborItems(i) : o.laborItems,
+    a = document.getElementById("modalContainer"),
+    l = document.getElementById("modalContent");
+  a.classList.remove("hidden");
+  const r = t.customers
+    .map(
+      (e) =>
+        `<option value="${_invEsc(e.id)}" ${o.customerId === e.id ? "selected" : ""}>${_invEsc(e.name)}</option>`,
+    )
+    .join("");
+  const partRows =
+    o.lineItems && o.lineItems.length
+      ? o.lineItems
+      : [{ description: "", partNumber: "", qty: 1, unitPrice: "" }];
+  const laborRows =
+    s && s.length
+      ? s
+      : [{ description: "", hours: "", rate: n.defaultLaborRate || 95 }];
+  const showDraftBtn = !i || o.status === "draft" || o.status === "sent";
+  l.innerHTML = `
+    <div class="inv-editor">
+      <div class="inv-editor-head">
+        <div>
+          <h3 class="text-lg font-bold text-white">${i ? "Edit " + _invEsc(i.number) : "New Invoice"}</h3>
+          <p class="inv-editor-sub">Mechanic shop invoice — every field is optional.</p>
+        </div>
+        <button type="button" onclick="closeModal()" aria-label="Close invoice form" class="inv-close-btn"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <form id="invoiceForm" novalidate onsubmit="saveInvoiceForm(event, '${o.id || ""}')" class="inv-form">
+        <div class="inv-form-scroll">
+          <p class="inv-save-note"><strong>Save anytime.</strong> Fill in what you have now and finish the rest later — nothing has to be completed to save.</p>
+          ${_invField(
+            'Link to existing customer <span class="inv-optional">(optional)</span>',
+            `<select id="inv_customerId" onchange="_invFillFromCustomer(this.value)" class="glass-input inv-input"><option value="">Custom / one-off — type details below</option>${r}</select>`,
+            "Picking a customer auto-fills their contact info and vehicle. You can still change anything after.",
+          )}
+          <div class="inv-grid inv-grid-2">
+            ${_invField("Customer name", `<input id="inv_customerName" autocomplete="name" placeholder="e.g. Jane Smith" value="${_invEsc(o.customerName)}" class="glass-input inv-input">`)}
+            ${_invField("Email", `<input id="inv_customerEmail" type="text" inputmode="email" autocomplete="email" placeholder="name@example.com" value="${_invEsc(o.customerEmail)}" class="glass-input inv-input">`)}
+            ${_invField("Phone", `<input id="inv_customerPhone" type="tel" autocomplete="tel" placeholder="(406) 555-0123" value="${_invEsc(o.customerPhone)}" class="glass-input inv-input">`)}
+            ${_invField("Vehicle", `<input id="inv_vehicleInfo" placeholder="Year make model engine — e.g. 2010 Honda Pilot 3.5L V6" value="${_invEsc(o.vehicleInfo)}" class="glass-input inv-input">`)}
+            ${_invField("Street address", `<input id="inv_customerAddress" autocomplete="street-address" placeholder="Street address" value="${_invEsc(o.customerAddress)}" class="glass-input inv-input">`)}
+            ${_invField("City, State, ZIP", `<input id="inv_customerCSZ" placeholder="City, ST ZIP" value="${_invEsc(o.customerCityStateZip)}" class="glass-input inv-input">`)}
+          </div>
+          <div class="inv-grid inv-grid-3">
+            ${_invField(
+              "Status",
+              `<select id="inv_status" class="glass-input inv-input">${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${o.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}</select>`,
+            )}
+            ${_invField("Invoice date", `<input id="inv_invoiceDate" type="date" value="${_invEsc(o.invoiceDate || "")}" class="glass-input inv-input">`)}
+            ${_invField("Due date", `<input id="inv_dueDate" type="date" value="${_invEsc(o.dueDate || "")}" class="glass-input inv-input">`)}
+          </div>
+
+          <section class="inv-section" aria-labelledby="invPartsHeading">
+            <div class="inv-section-head">
+              <div>
+                <h4 id="invPartsHeading" class="inv-section-title">Parts</h4>
+                <p class="inv-hint">Type a description or part # to search inventory, or just type it in.</p>
+              </div>
+              <button type="button" onclick="_invAddLine()" class="inv-add-btn"><i class="ph-bold ph-plus"></i> Add part</button>
+            </div>
+            <div id="invLineItems" class="inv-rows">
+              ${partRows.map((e) => _invLineRowHtml(e)).join("")}
+            </div>
+          </section>
+
+          <section class="inv-section" aria-labelledby="invLaborHeading">
+            <div class="inv-section-head">
+              <div>
+                <h4 id="invLaborHeading" class="inv-section-title">Labor</h4>
+                <p class="inv-hint">What the work was, how many hours, and your rate per hour.</p>
+              </div>
+              <button type="button" onclick="_invAddLabor()" class="inv-add-btn"><i class="ph-bold ph-plus"></i> Add labor</button>
+            </div>
+            <div id="invLaborItems" class="inv-rows">
+              ${laborRows.map((e) => _invLaborRowHtml(e)).join("")}
+            </div>
+          </section>
+
+          <div class="inv-grid inv-grid-2">
+            ${_invField("Sales tax (%)", `<input id="inv_taxRate" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${o.taxRate ?? ""}" class="glass-input inv-input">`)}
+            ${_invField("Discount ($)", `<input id="inv_discount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="${o.discount ?? ""}" class="glass-input inv-input">`)}
+          </div>
+
+          <div class="inv-totals" aria-live="polite" aria-label="Invoice totals">
+            <div class="inv-total-row"><span>Parts subtotal</span><strong id="invTotalParts">$0.00</strong></div>
+            <div class="inv-total-row"><span>Labor subtotal</span><strong id="invTotalLabor">$0.00</strong></div>
+            <div class="inv-total-row"><span>Subtotal</span><strong id="invTotalSubtotal">$0.00</strong></div>
+            <div class="inv-total-row"><span>Discount</span><strong id="invTotalDiscount">-$0.00</strong></div>
+            <div class="inv-total-row"><span id="invTotalTaxLabel">Sales tax</span><strong id="invTotalTax">$0.00</strong></div>
+            <div class="inv-total-row inv-total-grand"><span>Total</span><strong id="invTotalGrand">$0.00</strong></div>
+          </div>
+
+          ${_invField("Notes to customer", `<textarea id="inv_notes" rows="3" placeholder="Anything the customer should know about the work" class="glass-input inv-input inv-textarea">${_invEsc(o.notes)}</textarea>`)}
+          ${_invField("Terms", `<textarea id="inv_terms" rows="3" placeholder="Payment terms" class="glass-input inv-input inv-textarea">${_invEsc(o.terms)}</textarea>`)}
+        </div>
+        <div class="inv-actions">
+          <button type="button" onclick="printBlankInvoice()" class="glass-input inv-action-btn inv-action-print"><i class="ph-bold ph-printer"></i> Print blank invoice</button>
+          ${showDraftBtn ? `<button type="button" onclick="saveInvoiceForm(event, '${o.id || ""}', 'draft')" class="glass-input inv-action-btn inv-action-draft"><i class="ph-bold ph-floppy-disk"></i> Save draft</button>` : ""}
+          <button type="submit" class="btn-primary inv-action-btn inv-action-save"><i class="ph-bold ph-check-circle"></i> Save invoice</button>
+          <button type="button" onclick="closeModal()" class="glass-input inv-action-btn inv-action-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  `;
+  _invUpdateTotals();
+}
+function _invLineRowHtml(e) {
+  e = e || { description: "", partNumber: "", qty: 1, unitPrice: "" };
+  const id = _invRowId("inv-part");
+  return `
+    <div class="inv-line-row inv-row-card">
+      <div class="inv-row-head">
+        <span class="inv-row-title">Part</span>
+        <button type="button" onclick="_invRemoveRow(this)" class="inv-remove-btn" aria-label="Remove this part line"><i class="ph ph-trash"></i> Remove</button>
+      </div>
+      <div class="inv-row-grid inv-part-grid">
+        ${_invField("Part description", `<input id="${id}-desc" class="inv-li-desc glass-input inv-input" placeholder="Type to search inventory, or describe the part" autocomplete="off" value="${_invEsc(e.description)}">`)}
+        ${_invField("Part #", `<input id="${id}-part" class="inv-li-part glass-input inv-input" placeholder="Part number" autocomplete="off" value="${_invEsc(e.partNumber)}">`)}
+        ${_invField("Quantity (Qty)", `<input id="${id}-qty" class="inv-li-qty glass-input inv-input" type="number" inputmode="decimal" step="any" min="0" placeholder="1" value="${e.qty ?? 1}">`)}
+        ${_invField("Unit price ($)", `<input id="${id}-price" class="inv-li-price glass-input inv-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="${e.unitPrice ?? ""}">`)}
+        <div class="inv-field inv-line-total-field">
+          <span class="inv-label">Line total</span>
+          <output class="inv-line-total inv-li-total" aria-label="Part line total">$0.00</output>
+        </div>
+      </div>
+    </div>
+  `;
+}
+function _invAddLine() {
+  const e = document.getElementById("invLineItems"),
+    t = document.createElement("div");
+  t.innerHTML = _invLineRowHtml(null);
+  const row = t.firstElementChild;
+  e.appendChild(row);
+  _invUpdateTotals();
+  const desc = row.querySelector(".inv-li-desc");
+  if (desc) desc.focus();
+}
+function _invLaborRowHtml(e) {
+  const t =
+    ("function" == typeof getAppSettings &&
+      getAppSettings().defaultLaborRate) ||
+    95;
+  e = e || { description: "", hours: "", rate: t };
+  const id = _invRowId("inv-labor");
+  const rate = e.rate === 0 || e.rate ? e.rate : t;
+  return `
+    <div class="inv-labor-row inv-row-card">
+      <div class="inv-row-head">
+        <span class="inv-row-title">Labor</span>
+        <button type="button" onclick="_invRemoveRow(this)" class="inv-remove-btn" aria-label="Remove this labor line"><i class="ph ph-trash"></i> Remove</button>
+      </div>
+      <div class="inv-row-grid inv-labor-grid">
+        ${_invField("Labor description", `<input id="${id}-desc" class="inv-lb-desc glass-input inv-input" placeholder="e.g. Brake pad install" autocomplete="off" value="${_invEsc(e.description)}">`)}
+        ${_invField("Hours", `<input id="${id}-hours" class="inv-lb-hours glass-input inv-input" type="number" inputmode="decimal" step="0.25" min="0" placeholder="0" value="${e.hours ?? ""}">`)}
+        ${_invField("Rate ($/hr)", `<input id="${id}-rate" class="inv-lb-rate glass-input inv-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="${rate}">`)}
+        <div class="inv-field inv-line-total-field">
+          <span class="inv-label">Line total</span>
+          <output class="inv-line-total inv-lb-total" aria-label="Labor line total">$0.00</output>
+        </div>
+      </div>
+    </div>
+  `;
+}
+function _invAddLabor() {
+  const e = document.getElementById("invLaborItems"),
+    t = document.createElement("div");
+  t.innerHTML = _invLaborRowHtml(null);
+  const row = t.firstElementChild;
+  e.appendChild(row);
+  _invUpdateTotals();
+  const desc = row.querySelector(".inv-lb-desc");
+  if (desc) desc.focus();
+}
+function _invRemoveRow(btn) {
+  const row = btn.closest(".inv-line-row, .inv-labor-row");
+  if (row) row.remove();
+  if (typeof _invLookupHide === "function") _invLookupHide();
+  _invUpdateTotals();
+}
+function _invReadFormLines() {
+  const parts = Array.from(
+    document.querySelectorAll("#invLineItems .inv-line-row"),
+  ).map((row) => ({
+    description: row.querySelector(".inv-li-desc").value.trim(),
+    partNumber: row.querySelector(".inv-li-part").value.trim(),
+    qty: Math.max(0, Number(row.querySelector(".inv-li-qty").value) || 0),
+    unitPrice: Math.max(
+      0,
+      Number(row.querySelector(".inv-li-price").value) || 0,
+    ),
+  }));
+  const labor = Array.from(
+    document.querySelectorAll("#invLaborItems .inv-labor-row"),
+  ).map((row) => ({
+    description: row.querySelector(".inv-lb-desc").value.trim(),
+    hours: Math.max(0, Number(row.querySelector(".inv-lb-hours").value) || 0),
+    rate: Math.max(0, Number(row.querySelector(".inv-lb-rate").value) || 0),
+  }));
+  return { parts, labor };
+}
+function _invUpdateTotals() {
+  const form = document.getElementById("invoiceForm");
+  if (!form) return;
+  document
+    .querySelectorAll("#invLineItems .inv-line-row")
+    .forEach((row, idx) => {
+      const title = row.querySelector(".inv-row-title");
+      if (title) title.textContent = "Part " + (idx + 1);
+      const qty = Math.max(
+        0,
+        Number(row.querySelector(".inv-li-qty").value) || 0,
+      );
+      const price = Math.max(
+        0,
+        Number(row.querySelector(".inv-li-price").value) || 0,
+      );
+      const out = row.querySelector(".inv-li-total");
+      if (out) out.textContent = "$" + _invMoney(qty * price);
+    });
+  document
+    .querySelectorAll("#invLaborItems .inv-labor-row")
+    .forEach((row, idx) => {
+      const title = row.querySelector(".inv-row-title");
+      if (title) title.textContent = "Labor " + (idx + 1);
+      const hours = Math.max(
+        0,
+        Number(row.querySelector(".inv-lb-hours").value) || 0,
+      );
+      const rate = Math.max(
+        0,
+        Number(row.querySelector(".inv-lb-rate").value) || 0,
+      );
+      const out = row.querySelector(".inv-lb-total");
+      if (out) out.textContent = "$" + _invMoney(hours * rate);
+    });
+  const { parts, labor } = _invReadFormLines();
+  const taxRate = Math.max(
+    0,
+    Number((document.getElementById("inv_taxRate") || {}).value) || 0,
+  );
+  const discount = Math.max(
+    0,
+    Number((document.getElementById("inv_discount") || {}).value) || 0,
+  );
+  const totals = _invTotals({
+    lineItems: parts,
+    laborItems: labor,
+    taxRate,
+    discount,
+  });
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  set("invTotalParts", "$" + _invMoney(totals.subtotal));
+  set("invTotalLabor", "$" + _invMoney(totals.laborTotal));
+  set("invTotalSubtotal", "$" + _invMoney(totals.preTax));
+  set("invTotalDiscount", "-$" + _invMoney(Math.min(discount, totals.preTax)));
+  set(
+    "invTotalTaxLabel",
+    "Sales tax" + (taxRate ? " (" + _invNum(taxRate) + "%)" : ""),
+  );
+  set("invTotalTax", "$" + _invMoney(totals.tax));
+  set("invTotalGrand", "$" + _invMoney(totals.total));
+}
+function _invFillFromCustomer(e) {
+  if (!e) return;
+  const t = getDB(),
+    n = t.customers.find((t) => t.id === e);
+  if (!n) return;
+  ((document.getElementById("inv_customerName").value = n.name || ""),
+    (document.getElementById("inv_customerEmail").value = n.email || ""),
+    (document.getElementById("inv_customerPhone").value = n.phone || ""));
+  const [i, o] = _invSplitAddress(n.address);
+  ((document.getElementById("inv_customerAddress").value = i),
+    (document.getElementById("inv_customerCSZ").value = o));
+  const s = t.vehicles.find((t) => t.customerId === e);
+  s &&
+    (document.getElementById("inv_vehicleInfo").value =
+      `${s.year} ${s.make} ${s.model}`);
+}
+function saveInvoiceForm(e, t, mode) {
+  if (e && e.preventDefault) e.preventDefault();
+  const n = getDB(),
+    settings = getAppSettings(),
+    { parts, labor } = _invReadFormLines(),
+    // Keep any line the user actually started. An untouched blank row
+    // (default qty 1 / default labor rate alone) is not stored, so a
+    // completely blank invoice saves cleanly with no fake lines.
+    i = parts.filter((p) => p.description || p.partNumber || p.unitPrice > 0),
+    o = labor.filter((l) => l.description || l.hours > 0),
+    val = (id) => {
+      const el = document.getElementById(id);
+      return el ? el.value : "";
+    },
+    today = new Date().toISOString().split("T")[0],
+    invoiceDate = val("inv_invoiceDate") || today,
+    dueDays = Number(settings.invoiceDueDays) || 30,
+    dueDate =
+      val("inv_dueDate") ||
+      new Date(new Date(invoiceDate + "T00:00:00").getTime() + 864e5 * dueDays)
+        .toISOString()
+        .split("T")[0],
+    s = o.reduce((e, t) => e + t.hours, 0),
+    a = o.reduce((e, t) => e + t.hours * t.rate, 0),
+    l = {
+      customerId: val("inv_customerId") || null,
+      customerName: val("inv_customerName").trim(),
+      customerEmail: val("inv_customerEmail").trim(),
+      customerPhone: val("inv_customerPhone").trim(),
+      customerAddress: val("inv_customerAddress").trim(),
+      customerCityStateZip: val("inv_customerCSZ").trim(),
+      vehicleInfo: val("inv_vehicleInfo").trim(),
+      // Saving is never blocked by missing information. "Save draft"
+      // parks it as a draft; "Save invoice" keeps the chosen status.
+      status: mode === "draft" ? "draft" : val("inv_status") || "draft",
+      invoiceDate,
+      dueDate,
+      lineItems: i,
+      laborItems: o,
+      laborHours: s,
+      laborRate: s ? Math.round((a / s) * 100) / 100 : 0,
+      taxRate: Math.max(0, Number(val("inv_taxRate")) || 0),
+      discount: Math.max(0, Number(val("inv_discount")) || 0),
+      notes: val("inv_notes"),
+      terms: val("inv_terms"),
+    };
+  n.invoices || (n.invoices = []);
+  n.auditLogs || (n.auditLogs = []);
+  let saved = null;
+  if (t) {
+    const idx = n.invoices.findIndex((e) => e.id === t);
+    if (idx >= 0) {
+      n.invoices[idx] = Object.assign({}, n.invoices[idx], l, {
+        updatedAt: new Date().toISOString(),
+      });
+      saved = n.invoices[idx];
+      n.auditLogs.unshift({
+        id: "LOG" + Date.now(),
+        timestamp: new Date().toISOString(),
+        action: "INVOICE_UPDATED",
+        detail: `${saved.number} updated`,
+        user: "Admin",
+      });
+    }
+  }
+  if (!saved) {
+    saved = Object.assign({}, l, {
+      id: _invGenId(),
+      number: _invNextNumber(n),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    n.invoices.push(saved);
+    n.auditLogs.unshift({
+      id: "LOG" + Date.now(),
+      timestamp: new Date().toISOString(),
+      action: "INVOICE_CREATED",
+      detail: saved.customerName
+        ? `${saved.number} created for ${saved.customerName}`
+        : `${saved.number} created`,
+      user: "Admin",
+    });
+  }
+  saveDB(n);
+  closeModal();
+  showToast(
+    mode === "draft"
+      ? `${saved.number} saved as draft — finish it anytime`
+      : t
+        ? "Invoice updated"
+        : "Invoice created",
+    "success",
+  );
+  if ("undefined" != typeof currentView && "invoices" === currentView)
+    renderView();
+  return saved;
+}
+
+function createInvoiceFromSale(e) {
+  const t = getDB(),
+    n = t.sales.find((t) => t.id === e);
+  if (!n) return;
+  const i = t.customers.find((e) => e.id === n.customerId),
+    o = t.vehicles.find((e) => e.id === n.vehicleId),
+    s = getAppSettings(),
+    a = {
+      id: null,
+      customerId: n.customerId,
+      customerName: i ? i.name : "",
+      customerEmail: i ? i.email : "",
+      customerPhone: i ? i.phone : "",
+      customerAddress: i ? _invSplitAddress(i.address)[0] : "",
+      customerCityStateZip: i ? _invSplitAddress(i.address)[1] : "",
+      vehicleInfo: o ? `${o.year} ${o.make} ${o.model}` : "",
+      poNumber: n.id,
+      invoiceDate: new Date().toISOString().split("T")[0],
+      dueDate: new Date(Date.now() + 864e5 * (Number(s.invoiceDueDays) || 30))
+        .toISOString()
+        .split("T")[0],
+      status: "Completed" === n.status ? "paid" : "draft",
+      lineItems: (n.lineItems || []).map((e) => ({
+        description: e.name,
+        partNumber: e.partNumber,
+        qty: e.qty,
+        unitPrice: e.unitPrice,
+      })),
+      laborItems:
+        (Number(n.laborHours) || 0) > 0
+          ? [
+              {
+                description: "Labor",
+                hours: Number(n.laborHours),
+                rate: Number(n.laborRate) || s.defaultLaborRate || 95,
+              },
+            ]
+          : [],
+      taxRate: null != s.defaultTax ? s.defaultTax : 8,
+      discount: 0,
+      notes: s.invoiceNotes || "Thank you for your business!",
+      terms: s.invoiceTerms || "Payment due within 30 days of invoice date.",
+    };
+  ((_invPendingPrefill = a), closeModal(), openInvoiceEditor(null));
+}
+let _invPendingPrefill = null;
+!(function () {
+  const e = openInvoiceEditor;
+  openInvoiceEditor = function (t) {
+    if ((e(t), !t && _invPendingPrefill)) {
+      const e = _invPendingPrefill;
+      ((_invPendingPrefill = null),
+        (document.getElementById("inv_customerName").value =
+          e.customerName || ""),
+        (document.getElementById("inv_customerEmail").value =
+          e.customerEmail || ""),
+        (document.getElementById("inv_customerPhone").value =
+          e.customerPhone || ""),
+        (document.getElementById("inv_customerAddress").value =
+          e.customerAddress || ""),
+        (document.getElementById("inv_customerCSZ").value =
+          e.customerCityStateZip || ""),
+        (document.getElementById("inv_vehicleInfo").value =
+          e.vehicleInfo || ""),
+        (document.getElementById("inv_status").value = e.status || "draft"));
+      document.getElementById("invLaborItems").innerHTML = (
+        e.laborItems && e.laborItems.length ? e.laborItems : [null]
+      )
+        .map((e) => _invLaborRowHtml(e))
+        .join("");
+      ((document.getElementById("invLineItems").innerHTML = (
+        e.lineItems && e.lineItems.length ? e.lineItems : [null]
+      )
+        .map((e) => _invLineRowHtml(e))
+        .join("")),
+        e.customerId &&
+          (document.getElementById("inv_customerId").value = e.customerId),
+        _invUpdateTotals());
+    }
+  };
+})();
+const INV_PDF = {
+  black: [14, 16, 15],
+  accent: [32, 84, 114],
+  accentLt: [96, 160, 198],
+  tint: [221, 232, 239],
+  ink: [38, 42, 46],
+  grid: [140, 150, 158],
+  zebra: [236, 240, 243],
+  muted: [110, 116, 122],
+};
+function _invFitText(e, t, n, i, o) {
+  for (e.setFontSize(i); i > o && e.getTextWidth(t) > n;)
+    ((i -= 0.5), e.setFontSize(i));
+  return i;
+}
+function _invBuildPDFDoc(e, opts) {
+  const blank = !!(opts && opts.blank),
+    amt = (v) => (blank ? "" : "$" + _invMoney(v)),
+    t = INV_PDF,
+    { subtotal: n, laborTotal: i, preTax: o, tax: s, total: a } = _invTotals(e),
+    l = getAppSettings(),
+    r = new (0, window.jspdf.jsPDF)({ unit: "mm", format: "letter" }),
+    c = r.internal.pageSize.getWidth(),
+    u = r.internal.pageSize.getHeight(),
+    d = 10,
+    m = c - 20,
+    p = [33.5, 95.5, 32, m - 33.5 - 95.5 - 32],
+    v = d + p[0] + p[1],
+    x = 5.5;
+  // Blank handwriting copies use a more compact header (black band
+  // 38mm -> 29mm, Bill To box 52mm -> 41mm) so the page can carry
+  // 10 part rows + 4 labor rows. Filled invoices keep the original
+  // geometry exactly.
+  const headerH = blank ? 29 : 38,
+    headerY = blank ? 8 : 9,
+    billY = blank ? 41.3 : 52.2,
+    billH = blank ? 41 : 52,
+    totalsH = blank ? 5.2 : x;
+  (r.setFont("helvetica", "normal"), r.setTextColor(...t.ink));
+  (r.setFillColor(...t.black),
+    r.rect(d, headerY, m, headerH, "F"),
+    r.setFillColor(...t.accent),
+    r.rect(d, headerY + headerH, m, blank ? 1.8 : 2.2, "F"));
+  const b = l.bizName || "Zempel Auto",
+    g = window.ZEMPEL_LOGO_PNG;
+  let h = !1;
+  if (g) {
+    const e = blank ? 22 : 29,
+      t = (e * g.w) / g.h;
+    try {
+      (r.addImage(g.data, "PNG", 17, headerY + (headerH - e) / 2, t, e),
+        (h = !0));
+    } catch (e) {
+      console.warn("Invoice logo failed:", e);
+    }
+  }
+  h ||
+    (r.setFont("helvetica", "bold"),
+    r.setFontSize(blank ? 19 : 24),
+    r.setTextColor(255, 255, 255),
+    r.text(b.toUpperCase(), 17, blank ? 25.5 : 31));
+  const f = d + m - 7;
+  (r.setFont("helvetica", "bold"),
+    r.setFontSize(blank ? 22 : 28),
+    r.setTextColor(255, 255, 255),
+    r.text("INVOICE", f, blank ? 18.5 : 23.5, { align: "right" }),
+    r.setFillColor(...t.accentLt),
+    r.rect(f - (blank ? 24 : 30), blank ? 21 : 26.5, blank ? 24 : 30, 0.7, "F"),
+    r.setFont("helvetica", "normal"),
+    r.setFontSize(blank ? 7.5 : 8.5),
+    r.setTextColor(205, 210, 214));
+  [
+    [l.bizPhone, l.bizFax ? "Fax " + l.bizFax : ""]
+      .filter(Boolean)
+      .join("   |   "),
+    [l.bizEmail, l.bizWebsite].filter(Boolean).join("   |   "),
+    l.bizAddress || "",
+  ].forEach((e, t) => {
+    e &&
+      r.text(String(e), f, (blank ? 25.5 : 32.5) + (blank ? 4 : 5) * t, {
+        align: "right",
+      });
+  });
+  const y = billY;
+  (r.setDrawColor(...t.accent), r.setLineWidth(0.9), r.rect(d, y, m, billH, "S"));
+  const _ = (e) => (blank ? 48.3 + 7.4 * e : 61.2 + 9.5 * e),
+    w = 48.5,
+    I = (e, n, i, o, s, a) => {
+      (r.setFont("helvetica", "normal"),
+        r.setFontSize(blank ? 8 : 8.5),
+        r.setTextColor(...t.ink),
+        r.text(e, i, s));
+      const l = r.getTextWidth(e) + 1.5;
+      (n &&
+        (r.setFontSize(9.5),
+        _invFitText(r, String(n), o - l, 9.5, 6.5),
+        r.text(String(n), i + l, s)),
+        a &&
+          (r.setDrawColor(...t.ink),
+          r.setLineWidth(0.25),
+          r.line(i, s + 1.9, i + o, s + 1.9)));
+    };
+  (r.setFont("helvetica", "bold"),
+    r.setFontSize(blank ? 10.5 : 12),
+    r.setTextColor(...t.ink),
+    r.text("BILL TO", 14, _(0)),
+    I("Invoice Number:", e.number, 14, w, _(1), !0),
+    I("Date Issued:", blank ? "" : _invFmtDate(e.invoiceDate), 14, w, _(2), !0),
+    I("Due Date:", blank ? "" : _invFmtDate(e.dueDate), 14, w, _(3), !0),
+    I(
+      "Status:",
+      blank ? "" : (e.status || "draft").toUpperCase(),
+      14,
+      w,
+      _(4),
+      blank,
+    ));
+  let $ = e.customerAddress || "",
+    k = e.customerCityStateZip || "";
+  if (!k) {
+    const e = _invSplitAddress($);
+    (($ = e[0]), (k = e[1]));
+  }
+  (I("Name:", e.customerName || "", 69, 84, _(0), !0),
+    I("Street:", $, 69, 84, _(1), !0),
+    I("City, State, ZIP:", k, 69, 84, _(2), !0),
+    I("Phone:", e.customerPhone || "", 69, 84, _(3), !0),
+    I("Vehicle:", e.vehicleInfo || "", 69, 84, _(4), blank));
+  const S = 157.5,
+    L = m - 147.5 - 4;
+  (r.setFont("helvetica", "normal"),
+    r.setFontSize(blank ? 10.5 : 12),
+    r.setTextColor(...t.ink),
+    r.text("INVOICE TOTAL", S + L / 2, _(0), { align: "center" }),
+    r.setDrawColor(...t.accent),
+    r.setLineWidth(0.5),
+    r.rect(S, blank ? 51.8 : 65.2, L, blank ? 27 : 34, "S"));
+  const D = amt(a);
+  if (D) {
+    _invFitText(r, D, L - 4, 24, 11);
+    r.text(D, S + L / 2, 86.2, { align: "center" });
+  }
+  const N = (e, n) => {
+      (r.setFont("helvetica", "bold"),
+        r.setFontSize(11),
+        r.setTextColor(...t.ink),
+        r.text(e, c / 2, n, { align: "center" }));
+    },
+    E = (e) => Array.from({ length: Math.max(0, e) }, () => ["", "", "", ""]),
+    T = (e, n, i) => (
+      r.autoTable({
+        startY: i,
+        margin: { left: d, right: d, top: 12, bottom: 15 },
+        tableWidth: m,
+        head: [e],
+        body: n,
+        theme: "grid",
+        styles: {
+          font: "helvetica",
+          fontSize: 9,
+          textColor: t.ink,
+          lineColor: t.grid,
+          lineWidth: 0.2,
+          cellPadding: {
+            top: blank ? 1 : 1.2,
+            bottom: blank ? 1 : 1.2,
+            left: 2,
+            right: 2,
+          },
+          // 6.5mm (~1/4") keeps blank rows handwriting-friendly.
+          minCellHeight: blank ? 6.5 : x,
+          valign: "middle",
+        },
+        headStyles: {
+          fillColor: t.accent,
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+          fontSize: blank ? 9 : 9.5,
+          halign: "center",
+        },
+        columnStyles: {
+          0: { cellWidth: p[0], halign: "center" },
+          1: { cellWidth: p[1] },
+          2: { cellWidth: p[2], halign: "right" },
+          3: { cellWidth: p[3], halign: "right" },
+        },
+        didParseCell: (e) => {
+          "body" === e.section &&
+            (e.cell.styles.fillColor =
+              e.row.index % 2 ? t.zebra : [255, 255, 255]);
+        },
+      }),
+      r.lastAutoTable.finalY
+    ),
+    F = (e, n, i, o) => {
+      const s = o ? t.black : t.tint;
+      return (
+        r.setFillColor(...s),
+        r.setDrawColor(...t.grid),
+        r.setLineWidth(0.2),
+        r.rect(v, e, p[2], totalsH, "FD"),
+        r.rect(v + p[2], e, p[3], totalsH, "FD"),
+        r.setFont("helvetica", o ? "bold" : "normal"),
+        r.setFontSize(o ? 10 : 9.5),
+        r.setTextColor(...(o ? [255, 255, 255] : t.ink)),
+        r.text(n, v + p[2] / 2, e + totalsH / 2 + 1.3, { align: "center" }),
+        r.text(i, v + p[2] + p[3] - 2, e + totalsH / 2 + 1.3, {
+          align: "right",
+        }),
+        r.setTextColor(...t.ink),
+        e + totalsH
+      );
+    },
+    P = (e, t) => (e + t > u - 15 ? (r.addPage(), 14) : e),
+    C = (e.lineItems || []).map((e) => {
+      const t =
+          (e.description || "") +
+          (e.partNumber
+            ? (e.description ? "   " : "") + "#" + e.partNumber
+            : ""),
+        n = Number(e.qty) || 0,
+        i = Number(e.unitPrice) || 0;
+      return [_invNum(n), t, "$" + _invMoney(i), "$" + _invMoney(n * i)];
+    });
+  let A = blank ? 89.3 : 111.2;
+  (N("PARTS", A),
+    (A = T(
+      ["Quantity", "Part Description", "Unit Price", "Amount"],
+      C.concat(E((blank ? 10 : 5) - C.length)),
+      A + 2,
+    )),
+    (A = P(A, totalsH)),
+    (A = F(A, "Total Products", amt(n), !1)));
+  const B = _invLaborItems(e).map((e) => {
+    const t = Number(e.hours) || 0,
+      n = Number(e.rate) || 0;
+    return [
+      _invNum(t),
+      e.description || "",
+      "$" + _invMoney(n),
+      "$" + _invMoney(t * n),
+    ];
+  });
+  ((A = P(A + (blank ? 4 : 6), 24.5)),
+    N("LABOR", A),
+    (A = T(
+      ["Hour", "Description", "$ / Hour", "Amount"],
+      B.concat(E((blank ? 4 : 5) - B.length)),
+      A + 2,
+    )));
+  const R = Number(e.discount) || 0;
+  ((A = P(A, totalsH * (4 + (R > 0 ? 1 : 0)))),
+    (A = F(A, "Total Labor", amt(i), !1)),
+    (A = F(A, "Subtotal", amt(o), !1)),
+    (blank || R > 0) &&
+      (A = F(A, "Discount", blank ? "" : "-$" + _invMoney(R), !1)),
+    (A = F(
+      A,
+      "Sales Tax" + (e.taxRate ? " (" + _invNum(e.taxRate) + "%)" : ""),
+      amt(s),
+      !1,
+    )),
+    (A = F(A, "TOTAL", amt(a), !0)));
+  let j = Number(l.invoiceDueDays) || 30;
+  if (e.invoiceDate && e.dueDate) {
+    const t = Math.round(
+      (new Date(e.dueDate + "T00:00:00") -
+        new Date(e.invoiceDate + "T00:00:00")) /
+        864e5,
+    );
+    !isNaN(t) && t >= 0 && (j = t);
+  }
+  const z =
+    e.terms && !/^payment due within \d+ days/i.test(e.terms.trim())
+      ? e.terms
+      : "";
+  (r.setFont("helvetica", "normal"), r.setFontSize(10));
+  const O = "Comments or Special Instructions:",
+    H = 12 + r.getTextWidth(O) + 2,
+    M = r.splitTextToSize(e.notes || "", d + m - H).slice(0, 1)[0] || "",
+    q = e.notes
+      ? r.splitTextToSize(e.notes.slice(M.length).trim(), m - 4).filter(Boolean)
+      : [],
+    U = z ? r.splitTextToSize("Terms: " + z, m - 4) : [],
+    V =
+      7 +
+      5.5 * Math.max(1, q.length) +
+      (U.length ? 3 + 3.5 * U.length : 0) +
+      (e.poNumber ? 6 : 0) +
+      2;
+  ((A += blank ? 3.2 : 5),
+    A + V > u - 15 && (r.addPage(), (A = 16)),
+    r.setTextColor(...t.ink),
+    r.text(
+      j > 0
+        ? `Payment is due within ${j} days.`
+        : "Payment is due upon receipt.",
+      12,
+      A,
+    ),
+    r.setDrawColor(...t.ink),
+    r.setLineWidth(0.25),
+    r.line(d, A + 2, v, A + 2),
+    (A += blank ? 5.2 : 7),
+    r.text(O, 12, A),
+    r.text(M, H, A),
+    r.line(H, A + 1.9, d + m, A + 1.9),
+    q.forEach((e) => {
+      ((A += 5.5), r.text(e, 12, A), r.line(d, A + 1.9, d + m, A + 1.9));
+    }),
+    q.length ||
+      ((A += blank ? 4.8 : 5.5), r.line(d, A + 1.9, d + m, A + 1.9)),
+    r.setFontSize(7.5),
+    r.setTextColor(...t.muted),
+    U.length && ((A += 6), r.text(U, 12, A), (A += 3.5 * (U.length - 1))),
+    e.poNumber && ((A += 6), r.text("Ref: " + e.poNumber, 12, A)));
+  if (blank) {
+    A += 6;
+    if (A + 9 > u - 15) {
+      r.addPage();
+      A = 20;
+    }
+    r.setFont("helvetica", "normal");
+    r.setFontSize(9);
+    r.setTextColor(...t.ink);
+    r.setDrawColor(...t.ink);
+    r.setLineWidth(0.25);
+    r.text("Customer signature:", 12, A);
+    r.line(45, A + 1.9, 105, A + 1.9);
+    r.text("Date:", 110, A);
+    r.line(121, A + 1.9, d + m, A + 1.9);
+    A += 7;
+    r.text("Shop signature:", 12, A);
+    r.line(45, A + 1.9, 105, A + 1.9);
+    r.text("Date:", 110, A);
+    r.line(121, A + 1.9, d + m, A + 1.9);
+  }
+  const Z = r.getNumberOfPages(),
+    W = [b, l.bizPhone, l.bizEmail, l.bizWebsite]
+      .filter(Boolean)
+      .join("   |   ");
+  for (let n = 1; n <= Z; n++)
+    (r.setPage(n),
+      r.setFillColor(...t.accent),
+      r.rect(d, u - 12.5, m, 0.6, "F"),
+      r.setFont("helvetica", "normal"),
+      r.setFontSize(7.5),
+      r.setTextColor(...t.muted),
+      r.text(W, c / 2, u - 8, { align: "center" }),
+      Z > 1 &&
+        r.text(
+          `${e.number ? e.number + "  -  " : ""}Page ${n} of ${Z}`,
+          c / 2,
+          u - 4.5,
+          {
+            align: "center",
+          },
+        ));
+  return r;
+}
+function generateInvoicePDF(e, t) {
+  window.PCLib.load("jspdf").then(function () {
+    const n = getDB().invoices.find((t) => t.id === e);
+    if (!n) return;
+    const i = _invBuildPDFDoc(n);
+    i &&
+      (t
+        ? (i.autoPrint(), window.open(i.output("bloburl"), "_blank"))
+        : (i.save(n.number + ".pdf"),
+          showToast("Invoice PDF downloaded", "success")));
+  });
+}
+/* ---------- Printable blank invoices: 3 shop styles ----------
+   A Shop Work Order (default), B Clean Customer Copy, C Parts Counter.
+   All blank/handwriting, one letter page, exact Zempel branding.
+   Tax % and business name/contact come from Business Profile settings;
+   nothing is invented when settings are empty. */
+const INV_BLANK_STYLES = [
+  {
+    id: "work-order",
+    name: "Shop Work Order",
+    badge: "Recommended",
+    desc: "Vehicle, concern, 8 parts, 4 labor",
+    file: "blank-invoice-shop-work-order.pdf",
+  },
+  {
+    id: "customer-copy",
+    name: "Clean Customer Copy",
+    badge: "",
+    desc: "Simple, big total due, 8 parts, 4 labor",
+    file: "blank-invoice-clean-customer-copy.pdf",
+  },
+  {
+    id: "parts-counter",
+    name: "Parts Counter",
+    badge: "",
+    desc: "14 part lines, core/deposit",
+    file: "blank-invoice-parts-counter.pdf",
+  },
+];
+const INV_BLANK_STYLE_KEY = "pc_blank_invoice_style";
+function _invBlankStyleMeta(id) {
+  return INV_BLANK_STYLES.find((s) => s.id === id) || INV_BLANK_STYLES[0];
+}
+function _invSavedBlankStyle() {
+  try {
+    const saved = localStorage.getItem(INV_BLANK_STYLE_KEY);
+    if (saved && INV_BLANK_STYLES.some((s) => s.id === saved)) return saved;
+  } catch (e) {}
+  return null;
+}
+function _invLastBlankStyle() {
+  return _invSavedBlankStyle() || INV_BLANK_STYLES[0].id;
+}
+function _invRememberBlankStyle(id) {
+  try {
+    localStorage.setItem(INV_BLANK_STYLE_KEY, id);
+  } catch (e) {}
+}
+function _invBuildBlankPDFDoc(styleId) {
+  const settings = getAppSettings() || {};
+  const taxRate = null != settings.defaultTax ? settings.defaultTax : 8;
+  const taxLabel =
+    "Sales Tax (" + String(Math.round(taxRate * 100) / 100) + "%)";
+  const terms =
+    settings.invoiceTerms || "Payment is due within 30 days.";
+  const bizName = settings.bizName || "Zempel Auto";
+  const C = {
+    ...INV_PDF,
+    white: [255, 255, 255],
+    panel: [244, 247, 249],
+  };
+  const X = 10,
+    W = 195.9,
+    R = X + W;
+  const d = new (0, window.jspdf.jsPDF)({ unit: "mm", format: "letter" });
+  d.setFont("helvetica", "normal");
+  d.setTextColor(...C.ink);
+  const header = (h, label, titleSize) => {
+    const y = 8;
+    d.setFillColor(...C.black);
+    d.rect(X, y, W, h, "F");
+    d.setFillColor(...C.accent);
+    d.rect(X, y + h, W, 1.8, "F");
+    const g = window.ZEMPEL_LOGO_PNG;
+    let drewLogo = false;
+    if (g) {
+      const lh = h - 6,
+        lw = (lh * g.w) / g.h;
+      try {
+        d.addImage(g.data, "PNG", 16, y + 3, lw, lh);
+        drewLogo = true;
+      } catch (e) {
+        console.warn("Invoice logo failed:", e);
+      }
+    }
+    if (!drewLogo) {
+      d.setFont("helvetica", "bold");
+      d.setFontSize(19);
+      d.setTextColor(...C.white);
+      d.text(bizName.toUpperCase(), 16, y + h / 2 + 2);
+    }
+    d.setFont("helvetica", "bold");
+    d.setFontSize(titleSize || 22);
+    d.setTextColor(...C.white);
+    d.text("INVOICE", R - 7, y + h / 2 + 1, { align: "right" });
+    d.setFillColor(...C.accentLt);
+    d.rect(R - 7 - 26, y + h / 2 + 3.4, 26, 0.7, "F");
+    if (label) {
+      d.setFontSize(8);
+      d.setTextColor(...C.accentLt);
+      d.text(label.toUpperCase(), R - 7, y + h - 3.2, { align: "right" });
+    }
+    d.setTextColor(...C.ink);
+    return y + h + 1.8;
+  };
+  const footer = () => {
+    d.setFillColor(...C.accent);
+    d.rect(X, 267.5, W, 0.6, "F");
+    d.setFont("helvetica", "normal");
+    d.setFontSize(7.5);
+    d.setTextColor(...C.muted);
+    const line = [bizName, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
+      .filter(Boolean)
+      .join("   |   ");
+    d.text(line, X + W / 2, 272, { align: "center" });
+    d.setTextColor(...C.ink);
+  };
+  const field = (label, x, y, w, size) => {
+    d.setFont("helvetica", "normal");
+    d.setFontSize(size || 8.5);
+    d.setTextColor(...C.ink);
+    d.text(label, x, y);
+    const lw = d.getTextWidth(label) + 1.6;
+    d.setDrawColor(...C.ink);
+    d.setLineWidth(0.25);
+    d.line(x + lw, y + 1.7, x + w, y + 1.7);
+  };
+  const box = (x, y, w, h, title) => {
+    d.setDrawColor(...C.accent);
+    d.setLineWidth(0.7);
+    d.rect(x, y, w, h, "S");
+    if (title) {
+      d.setFont("helvetica", "bold");
+      d.setFontSize(9.5);
+      d.setTextColor(...C.accent);
+      d.text(title.toUpperCase(), x + 3.5, y + 6);
+      d.setTextColor(...C.ink);
+    }
+  };
+  const sectionTitle = (text, y) => {
+    d.setFont("helvetica", "bold");
+    d.setFontSize(11);
+    d.setTextColor(...C.ink);
+    d.text(text, X, y);
+  };
+  const table = (cols, rows, y, opts) => {
+    const o = opts || {},
+      rowH = o.rowH || 6.5,
+      headH = o.headH || 6.5,
+      font = o.font || 8.5;
+    let cx = X;
+    d.setFillColor(...C.accent);
+    d.setDrawColor(...C.grid);
+    d.setLineWidth(0.2);
+    for (const c of cols) {
+      d.rect(cx, y, c.w, headH, "FD");
+      cx += c.w;
+    }
+    d.setFont("helvetica", "bold");
+    d.setFontSize(font);
+    d.setTextColor(...C.white);
+    cx = X;
+    for (const c of cols) {
+      d.text(c.t, cx + c.w / 2, y + headH / 2 + 1.4, { align: "center" });
+      cx += c.w;
+    }
+    d.setTextColor(...C.ink);
+    let ry = y + headH;
+    for (let i = 0; i < rows; i++) {
+      cx = X;
+      d.setFillColor(...(i % 2 ? C.zebra : C.white));
+      for (const c of cols) {
+        d.rect(cx, ry, c.w, rowH, "FD");
+        cx += c.w;
+      }
+      ry += rowH;
+    }
+    return ry;
+  };
+  const totalRow = (label, y, opts) => {
+    const o = opts || {},
+      x = o.x || 139.9,
+      w = o.w || 66,
+      h = o.h || 5.6,
+      bold = !!o.bold,
+      lw = 34;
+    d.setFillColor(...(bold ? C.black : C.tint));
+    d.setDrawColor(...C.grid);
+    d.setLineWidth(0.2);
+    d.rect(x, y, lw, h, "FD");
+    d.rect(x + lw, y, w - lw, h, "FD");
+    d.setFont("helvetica", bold ? "bold" : "normal");
+    d.setFontSize(bold ? 10 : 9);
+    d.setTextColor(...(bold ? C.white : C.ink));
+    d.text(label, x + lw / 2, y + h / 2 + 1.3, { align: "center" });
+    d.setTextColor(...C.ink);
+    return y + h;
+  };
+  const checkbox = (label, x, y, size) => {
+    d.setDrawColor(...C.ink);
+    d.setLineWidth(0.3);
+    d.rect(x, y - 3.4, 3.6, 3.6, "S");
+    d.setFont("helvetica", "normal");
+    d.setFontSize(size || 9);
+    d.setTextColor(...C.ink);
+    d.text(label, x + 5.2, y);
+    return x + 5.2 + d.getTextWidth(label);
+  };
+  const signatures = (y) => {
+    d.setFont("helvetica", "normal");
+    d.setFontSize(9);
+    d.setTextColor(...C.ink);
+    d.setDrawColor(...C.ink);
+    d.setLineWidth(0.25);
+    d.text("Customer signature:", X + 2, y);
+    d.line(X + 2 + d.getTextWidth("Customer signature:") + 2, y + 1.7, 105, y + 1.7);
+    d.text("Date:", 110, y);
+    d.line(121, y + 1.7, R, y + 1.7);
+    const y2 = y + 7.5;
+    d.text("Shop signature:", X + 2, y2);
+    d.line(X + 2 + d.getTextWidth("Shop signature:") + 2, y2 + 1.7, 105, y2 + 1.7);
+    d.text("Date:", 110, y2);
+    d.line(121, y2 + 1.7, R, y2 + 1.7);
+    return y2;
+  };
+  const termsLine = (x, y, maxW) => {
+    d.setFont("helvetica", "normal");
+    d.setTextColor(...C.muted);
+    let size = 8.5,
+      text = terms;
+    d.setFontSize(size);
+    while (size > 6.5 && d.getTextWidth(text) > maxW) {
+      size -= 0.5;
+      d.setFontSize(size);
+    }
+    while (text.length > 4 && d.getTextWidth(text) > maxW) {
+      text = text.slice(0, -2).trimEnd() + "…";
+    }
+    d.text(text, x, y);
+    d.setTextColor(...C.ink);
+  };
+  const paymentBlock = (ty, paidLabel) => {
+    d.setFont("helvetica", "bold");
+    d.setFontSize(9.5);
+    d.setTextColor(...C.accent);
+    d.text("PAYMENT", X, ty + 5);
+    let px = X;
+    px = checkbox("Cash", px, ty + 12) + 6;
+    px = checkbox("Card", px, ty + 12) + 6;
+    checkbox("Check #", px, ty + 12);
+    field(paidLabel, X, ty + 20, 58);
+    field("Balance due:", X + 64, ty + 20, 60);
+    termsLine(X, ty + 27, 124);
+  };
+
+  if (styleId === "customer-copy") {
+    /* B. Clean Customer Copy */
+    let y = header(28, "Customer Copy", 24) + 4;
+    const bh = 40;
+    box(X, y, 76, bh, "Bill To");
+    box(X + 80, y, 68, bh, "Vehicle");
+    const tx = X + 152,
+      tw = W - 152;
+    d.setFillColor(...C.accent);
+    d.rect(tx, y, tw, bh, "F");
+    d.setFont("helvetica", "bold");
+    d.setFontSize(10);
+    d.setTextColor(...C.white);
+    d.text("TOTAL DUE", tx + tw / 2, y + 9, { align: "center" });
+    d.setFillColor(...C.white);
+    d.rect(tx + 4, y + 12, tw - 8, 18, "F");
+    d.setFont("helvetica", "normal");
+    d.setFontSize(8);
+    d.setTextColor(...C.white);
+    d.text("Thank you for", tx + tw / 2, y + 34.5, { align: "center" });
+    d.text("your business!", tx + tw / 2, y + 38.5, { align: "center" });
+    d.setTextColor(...C.ink);
+    const ly = (i) => y + 13.5 + i * 8.0;
+    field("Name:", X + 3.5, ly(0), 69, 9);
+    field("Phone:", X + 3.5, ly(1), 69, 9);
+    field("Street:", X + 3.5, ly(2), 69, 9);
+    field("City, State, ZIP:", X + 3.5, ly(3), 69, 9);
+    const vx = X + 83.5;
+    field("Year / Make / Model:", vx, ly(0), 61, 9);
+    field("Engine:", vx, ly(1), 61, 9);
+    field("Plate:", vx, ly(2), 61, 9);
+    field("Mileage:", vx, ly(3), 61, 9);
+    y += bh + 5;
+    field("Invoice #:", X, y, 58, 9);
+    field("Date issued:", X + 64, y, 58, 9);
+    field("Due date:", X + 128, y, W - 128, 9);
+    y += 7;
+    sectionTitle("Parts", y + 3.5);
+    y += 6;
+    y = table(
+      [
+        { t: "Qty", w: 18 },
+        { t: "Description", w: 109.9 },
+        { t: "Unit Price", w: 32 },
+        { t: "Amount", w: 36 },
+      ],
+      8,
+      y,
+      { rowH: 7, headH: 7, font: 9 },
+    );
+    y = totalRow("Total Parts", y, { h: 5.6 });
+    y += 5;
+    sectionTitle("Labor", y + 3.5);
+    y += 6;
+    y = table(
+      [
+        { t: "Hours", w: 18 },
+        { t: "Description", w: 109.9 },
+        { t: "$ / Hour", w: 32 },
+        { t: "Amount", w: 36 },
+      ],
+      4,
+      y,
+      { rowH: 7, headH: 7, font: 9 },
+    );
+    const ty = y;
+    let tyy = totalRow("Total Labor", ty, { h: 5.6 });
+    tyy = totalRow("Subtotal", tyy, { h: 5.6 });
+    tyy = totalRow("Discount", tyy, { h: 5.6 });
+    tyy = totalRow(taxLabel, tyy, { h: 5.6 });
+    tyy = totalRow("TOTAL", tyy, { h: 6, bold: true });
+    d.setFont("helvetica", "normal");
+    d.setFontSize(9);
+    d.setTextColor(...C.ink);
+    d.text("Notes:", X, ty + 6);
+    d.setDrawColor(...C.grid);
+    d.setLineWidth(0.25);
+    d.line(X + 14, ty + 7.7, 132, ty + 7.7);
+    d.line(X, ty + 15.7, 132, ty + 15.7);
+    d.text("Next service due:", X, ty + 24);
+    d.line(X + 32, ty + 25.7, 132, ty + 25.7);
+    termsLine(X, tyy + 5, 124);
+    signatures(tyy + 11.5);
+    footer();
+    return d;
+  }
+
+  if (styleId === "parts-counter") {
+    /* C. Parts Counter */
+    let y = header(25, "Parts Counter") + 4;
+    const bh = 27;
+    box(X, y, W, bh, null);
+    const ly = (i) => y + 8.5 + i * 8.2;
+    field("Customer name:", X + 3.5, ly(0), 92);
+    field("Phone:", X + 100, ly(0), 46);
+    field("Invoice #:", X + 150, ly(0), W - 153.5);
+    field("Vehicle (Year / Make / Model / Engine):", X + 3.5, ly(1), 110);
+    field("Date:", X + 118, ly(1), 36);
+    field("Due date:", X + 158, ly(1), W - 161.5);
+    let px = X + 3.5;
+    px = checkbox("Walk-in", px, ly(2)) + 7;
+    px = checkbox("Special order", px, ly(2)) + 7;
+    px = checkbox("Core charge applies", px, ly(2)) + 7;
+    checkbox("Deposit taken", px, ly(2));
+    y += bh + 5.5;
+    sectionTitle("PARTS", y + 3.5);
+    y += 5.5;
+    y = table(
+      [
+        { t: "Qty", w: 14 },
+        { t: "Part #", w: 38 },
+        { t: "Part Description", w: 75.9 },
+        { t: "Unit Price", w: 32 },
+        { t: "Amount", w: 36 },
+      ],
+      14,
+      y,
+      { rowH: 6.8 },
+    );
+    y = totalRow("Total Parts", y);
+    y += 5;
+    sectionTitle("LABOR (if any)", y + 3.5);
+    y += 5.5;
+    y = table(
+      [
+        { t: "Labor / Operation", w: 99.9 },
+        { t: "Hours", w: 28 },
+        { t: "Rate ($/hr)", w: 32 },
+        { t: "Amount", w: 36 },
+      ],
+      2,
+      y,
+      { rowH: 6.5 },
+    );
+    const ty = y;
+    let tyy = totalRow("Total Labor", ty);
+    tyy = totalRow("Subtotal", tyy);
+    tyy = totalRow("Core / Deposit", tyy);
+    tyy = totalRow(taxLabel, tyy);
+    tyy = totalRow("TOTAL", tyy, { bold: true });
+    paymentBlock(ty, "Deposit paid:");
+    signatures(tyy + 7);
+    footer();
+    return d;
+  }
+
+  /* A. Shop Work Order (default) */
+  let y = header(24, "Shop Work Order") + 3.5;
+  const bh = 36;
+  box(X, y, 94, bh, "Customer");
+  box(X + 98, y, W - 98, bh, "Vehicle");
+  const ly = (i) => y + 12 + i * 7.0;
+  field("Name:", X + 3.5, ly(0), 87);
+  field("Phone:", X + 3.5, ly(1), 87);
+  field("Street:", X + 3.5, ly(2), 87);
+  field("City, State, ZIP:", X + 3.5, ly(3), 87);
+  const vx = X + 101.5,
+    vw = W - 105;
+  field("Year / Make / Model / Engine:", vx, ly(0), vw);
+  field("VIN:", vx, ly(1), 58);
+  field("Plate:", vx + 61, ly(1), vw - 61);
+  field("Odometer in:", vx, ly(2), 44);
+  field("Odometer out:", vx + 47, ly(2), vw - 47);
+  field("Date in:", vx, ly(3), 44);
+  field("Date out:", vx + 47, ly(3), vw - 47);
+  y += bh + 3;
+  const ch = 14.5;
+  box(X, y, 94, ch, "Customer concern");
+  box(X + 98, y, W - 98, ch, "Work performed");
+  d.setDrawColor(...C.grid);
+  d.setLineWidth(0.25);
+  for (const bx of [X, X + 98]) {
+    const bw = bx === X ? 94 : W - 98;
+    d.line(bx + 3.5, y + 10, bx + bw - 3.5, y + 10);
+    d.line(bx + 3.5, y + 13.2, bx + bw - 3.5, y + 13.2);
+  }
+  y += ch + 4.5;
+  field("Invoice #:", X, y, 55);
+  field("Date issued:", X + 60, y, 55);
+  field("Due date:", X + 120, y, W - 120);
+  y += 5;
+  sectionTitle("PARTS", y + 3.5);
+  y += 5.5;
+  y = table(
+    [
+      { t: "Qty", w: 14 },
+      { t: "Part #", w: 34 },
+      { t: "Part Description", w: 79.9 },
+      { t: "Unit Price", w: 32 },
+      { t: "Amount", w: 36 },
+    ],
+    8,
+    y,
+    { rowH: 6.5 },
+  );
+  y = totalRow("Total Parts", y, { h: 5.2 });
+  y += 4;
+  sectionTitle("LABOR", y + 3.5);
+  y += 5.5;
+  y = table(
+    [
+      { t: "Labor / Operation", w: 79.9 },
+      { t: "Tech", w: 20 },
+      { t: "Hours", w: 28 },
+      { t: "Rate ($/hr)", w: 32 },
+      { t: "Amount", w: 36 },
+    ],
+    4,
+    y,
+    { rowH: 6.5 },
+  );
+  const ty = y;
+  let tyy = totalRow("Total Labor", ty, { h: 5.2 });
+  tyy = totalRow("Subtotal", tyy, { h: 5.2 });
+  tyy = totalRow("Discount", tyy, { h: 5.2 });
+  tyy = totalRow(taxLabel, tyy, { h: 5.2 });
+  tyy = totalRow("TOTAL", tyy, { h: 5.6, bold: true });
+  paymentBlock(ty, "Amount paid:");
+  y = tyy + 4.5;
+  d.setFont("helvetica", "normal");
+  d.setFontSize(8);
+  d.setTextColor(...C.muted);
+  d.text(
+    "Customer authorization: signature below approves the work and charges listed above.",
+    X + 2,
+    y,
+  );
+  d.setTextColor(...C.ink);
+  signatures(y + 6.5);
+  footer();
+  return d;
+}
+
+/* Chooser sheet: sits above the editor modal so any in-progress
+   invoice edits underneath are untouched. */
+let _invBlankChooserReturnFocus = null;
+function _invCloseBlankChooser() {
+  const el = document.getElementById("invBlankChooser");
+  if (el) el.remove();
+  document.removeEventListener("keydown", _invBlankChooserKeys, true);
+  if (
+    _invBlankChooserReturnFocus &&
+    document.contains(_invBlankChooserReturnFocus)
+  ) {
+    _invBlankChooserReturnFocus.focus();
+  }
+  _invBlankChooserReturnFocus = null;
+}
+function _invBlankChooserKeys(e) {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    _invCloseBlankChooser();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const el = document.getElementById("invBlankChooser");
+  if (!el) return;
+  const focusables = Array.from(
+    el.querySelectorAll("button:not([disabled])"),
+  );
+  if (!focusables.length) return;
+  const first = focusables[0],
+    last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+function printBlankInvoice() {
+  _invCloseBlankChooser();
+  _invBlankChooserReturnFocus = document.activeElement;
+  const savedStyle = _invSavedBlankStyle();
+  const last = savedStyle || INV_BLANK_STYLES[0].id;
+  const overlay = document.createElement("div");
+  overlay.id = "invBlankChooser";
+  overlay.className = "inv-blank-overlay";
+  overlay.innerHTML = `
+    <div class="inv-blank-sheet" role="dialog" aria-modal="true" aria-labelledby="invBlankTitle">
+      <div class="inv-blank-head">
+        <div>
+          <h3 id="invBlankTitle" class="inv-blank-title">Print blank invoice</h3>
+          <p class="inv-blank-sub">Pick a style — it prints blank for handwriting and saves nothing.</p>
+        </div>
+        <button type="button" class="inv-close-btn" data-inv-blank-close aria-label="Close print style chooser"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="inv-blank-options">
+        ${INV_BLANK_STYLES.map(
+          (s) => `
+          <button type="button" class="inv-blank-option${s.id === last ? " is-last" : ""}" data-inv-blank-style="${s.id}" aria-label="Print blank invoice: ${s.name} — ${s.desc}">
+            <span class="inv-blank-option-main">
+              <span class="inv-blank-option-name">${s.name}${s.badge ? ` <span class="inv-blank-badge">${s.badge}</span>` : ""}${s.id === savedStyle ? ` <span class="inv-blank-badge inv-blank-badge-last">Last used</span>` : ""}</span>
+              <span class="inv-blank-option-desc">${s.desc}</span>
+            </span>
+            <span class="inv-blank-option-print" aria-hidden="true"><i class="ph-bold ph-printer"></i> Print</span>
+          </button>`,
+        ).join("")}
+      </div>
+      <button type="button" class="inv-blank-cancel" data-inv-blank-close>Cancel</button>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay || e.target.closest("[data-inv-blank-close]")) {
+      _invCloseBlankChooser();
+      return;
+    }
+    const btn = e.target.closest("[data-inv-blank-style]");
+    if (btn) _invPrintBlankStyle(btn.getAttribute("data-inv-blank-style"));
+  });
+  document.addEventListener("keydown", _invBlankChooserKeys, true);
+  const initial =
+    overlay.querySelector(`[data-inv-blank-style="${last}"]`) ||
+    overlay.querySelector("[data-inv-blank-style]");
+  if (initial) initial.focus();
+}
+function _invPrintBlankStyle(styleId) {
+  const meta = _invBlankStyleMeta(styleId);
+  _invRememberBlankStyle(meta.id);
+  _invCloseBlankChooser();
+  // Open the tab inside the click handler so popup blockers allow it,
+  // then point it at the PDF once the library has loaded. This never
+  // creates or saves a record.
+  const printWindow = window.open("", "_blank");
+  window.PCLib.load("jspdf")
+    .then(function () {
+      const doc = _invBuildBlankPDFDoc(meta.id);
+      if (!doc) {
+        if (printWindow) printWindow.close();
+        return;
+      }
+      doc.autoPrint();
+      const url = doc.output("bloburl");
+      if (printWindow) {
+        printWindow.location.href = url;
+      } else {
+        // Popup blocked: fall back to downloading the blank PDF.
+        doc.save(meta.file);
+        showToast(
+          "Blank invoice PDF downloaded — print it and fill it in by hand",
+          "success",
+        );
+      }
+    })
+    .catch(function (err) {
+      if (printWindow) printWindow.close();
+      console.error("[printBlankInvoice]", err);
+      showToast(
+        "Couldn't build the blank invoice — check connection",
+        "danger",
+      );
+    });
+}
+
+async function shareInvoiceRecord(e) {
+  await window.PCLib.load("jspdf");
+  const t = getDB().invoices.find((t) => t.id === e);
+  if (!t) return;
+  const { total: n } = _invTotals(t),
+    i = getAppSettings(),
+    o = `Invoice ${t.number} from ${i.bizName || "Zempel Auto"} — $${n.toFixed(2)}, due ${_invFmtDate(t.dueDate)}.`;
+  if (!(!navigator.share || !navigator.canShare)) {
+    const e = _invBuildPDFDoc(t);
+    if (e)
+      try {
+        const n = e.output("blob"),
+          i = new File([n], `${t.number}.pdf`, { type: "application/pdf" });
+        if (navigator.canShare({ files: [i] }))
+          return (
+            await navigator.share({
+              title: `Invoice ${t.number}`,
+              text: o,
+              files: [i],
+            }),
+            void showToast("Invoice shared", "success")
+          );
+      } catch (e) {
+        if (e && "AbortError" === e.name) return;
+        console.warn(
+          "[shareInvoiceRecord] navigator.share failed, falling back:",
+          e,
+        );
+      }
+  }
+  (generateInvoicePDF(e, !1),
+    showToast(
+      "Sharing not supported here — PDF downloaded. Use Email or Text below to send it.",
+      "info",
+    ));
+}
+function emailInvoiceRecord(e) {
+  const t = getDB().invoices.find((t) => t.id === e);
+  if (!t) return;
+  const { total: n } = _invTotals(t),
+    i = getAppSettings(),
+    o = encodeURIComponent(
+      `Invoice ${t.number} from ${i.bizName || "Zempel Auto"}`,
+    ),
+    s = encodeURIComponent(
+      `Hi ${t.customerName || ""},\n\nYour invoice ${t.number} for $${n.toFixed(2)} is ready. Due ${_invFmtDate(t.dueDate)}.\n\n${t.notes || ""}\n\n${i.bizName || "Zempel Auto"}\n${i.bizPhone || ""} ${i.bizEmail || ""}`,
+    );
+  (generateInvoicePDF(e, !1),
+    showToast(
+      "PDF downloaded — attach it in the email that just opened",
+      "info",
+    ),
+    (window.location.href = `mailto:${t.customerEmail || ""}?subject=${o}&body=${s}`));
+}
+function smsInvoiceRecord(e) {
+  const t = getDB().invoices.find((t) => t.id === e);
+  if (!t) return;
+  const { total: n } = _invTotals(t),
+    i = getAppSettings(),
+    o = encodeURIComponent(
+      `${i.bizName || "Zempel Auto"}: Invoice ${t.number} for $${n.toFixed(2)} is ready, due ${_invFmtDate(t.dueDate)}. Questions? ${i.bizPhone || i.bizEmail || ""}`,
+    );
+  window.location.href = `sms:${t.customerPhone || ""}?body=${o}`;
+}
+const _invLookup = {
+  menu: null,
+  input: null,
+  items: [],
+  active: -1,
+  token: 0,
+  timer: null,
+  abort: null,
+};
+function _invNorm(e) {
+  return String(null == e ? "" : e)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+function _invSearchLocal(e) {
+  const t = getDB(),
+    n = e.toLowerCase().split(/\s+/).filter(Boolean),
+    i = _invNorm(e),
+    o = (e) =>
+      n.every((t) => e.includes(t)) ||
+      (i.length >= 3 && _invNorm(e).includes(i)),
+    s = (e) => {
+      const t = _invNorm(e);
+      return t && t === i ? 0 : t && t.startsWith(i) ? 1 : 2;
+    },
+    a = [],
+    l = new Set();
+  return (
+    (t.inventory || []).forEach((e) => {
+      const t = [e.partNumber, e.name, e.brand, e.barcode, e.category]
+        .join(" ")
+        .toLowerCase();
+      o(t) &&
+        (l.add(_invNorm(e.partNumber)),
+        a.push({
+          src: "Inventory",
+          rank: s(e.partNumber),
+          description: e.name || "",
+          partNumber: e.partNumber || "",
+          brand: e.brand || "",
+          price: Number(e.price) || 0,
+          stock: Number(e.stock),
+        }));
+    }),
+    (t.retailerPrices || []).forEach((e) => {
+      if (!e || l.has(_invNorm(e.partNumber))) return;
+      if (!o([e.partNumber, e.name].join(" ").toLowerCase())) return;
+      const t = [
+        e.rockauto,
+        e.oreilly,
+        e.napa,
+        e.autozone,
+        e.advance,
+        e.carquest,
+      ]
+        .map(Number)
+        .filter((e) => e > 0);
+      a.push({
+        src: "Price book",
+        rank: s(e.partNumber) + 0.5,
+        description: e.name || "",
+        partNumber: e.partNumber || "",
+        brand: "",
+        price: Number(e.ourPrice) || 0,
+        marketLow: t.length ? Math.min.apply(null, t) : 0,
+      });
+    }),
+    a.sort((e, t) => e.rank - t.rank || (t.stock > 0) - (e.stock > 0)),
+    a.slice(0, 8)
+  );
+}
+function _invExternalEnabled() {
+  try {
+    return !!getAppSettings().partsLookupEnabled;
+  } catch (e) {
+    return !1;
+  }
+}
+async function _invSearchExternal(e, t) {
+  return [];
+  const n =
+    window.__PARTS_LOOKUP_URL ||
+    ("undefined" != typeof RockAutoFetch && RockAutoFetch.CONFIG.baseUrl);
+  if (!n) return [];
+  const i = await fetch(
+    new URL("/v1/parts/search", n).toString() + "?q=" + encodeURIComponent(e),
+    { signal: t, headers: { Accept: "application/json" }, credentials: "omit" },
+  );
+  if (!i.ok) return [];
+  const o = await i.json();
+  return (Array.isArray(o.results) ? o.results : []).slice(0, 8).map((e) => ({
+    src: String(e.supplier || "Supplier"),
+    description: String(e.description || ""),
+    partNumber: String(e.partNumber || ""),
+    brand: String(e.brand || ""),
+    price: Number(e.price) || 0,
+    available: e.available,
+  }));
+}
+function _invLookupHide() {
+  (_invLookup.menu && (_invLookup.menu.remove(), (_invLookup.menu = null)),
+    (_invLookup.items = []),
+    (_invLookup.active = -1),
+    _invLookup.token++,
+    _invLookup.abort && (_invLookup.abort.abort(), (_invLookup.abort = null)));
+}
+function _invLookupRender(e, t, n) {
+  if (!_invLookup.menu) {
+    const t = document.createElement("div");
+    ((t.id = "invLookupMenu"),
+      t.setAttribute("role", "listbox"),
+      (t.style.cssText =
+        "position:absolute;left:0;right:0;top:100%;z-index:80;margin-top:4px;max-height:260px;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.55)"),
+      t.addEventListener("mousedown", (e) => {
+        const t = e.target.closest("[data-i]");
+        t && (e.preventDefault(), _invLookupPick(Number(t.dataset.i)));
+      }),
+      (e.style.position = "relative"),
+      e.appendChild(t),
+      (_invLookup.menu = t));
+  }
+  const i = _invLookup.menu;
+  if (
+    ((i.textContent = ""),
+    (_invLookup.items = t),
+    t.forEach((e, t) => {
+      const n = document.createElement("div");
+      ((n.dataset.i = t),
+        n.setAttribute("role", "option"),
+        (n.style.cssText =
+          "padding:8px 10px;cursor:pointer;border-bottom:1px solid #1e293b;" +
+          (t === _invLookup.active ? "background:#1e293b;" : "")));
+      const o = document.createElement("div");
+      o.style.cssText =
+        "display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#fff";
+      const s = document.createElement("span");
+      s.textContent = e.description || e.partNumber || "Part";
+      const a = document.createElement("span");
+      ((a.style.cssText = "color:#4ade80;font-weight:600;white-space:nowrap"),
+        (a.textContent = e.price > 0 ? "$" + e.price.toFixed(2) : ""),
+        o.append(s, a));
+      const l = document.createElement("div");
+      l.style.cssText = "font-size:11px;color:#94a3b8;margin-top:2px";
+      const r = [e.partNumber, e.brand, e.src];
+      ("Inventory" === e.src &&
+        isFinite(e.stock) &&
+        r.push(e.stock > 0 ? e.stock + " in stock" : "OUT OF STOCK"),
+        e.marketLow && r.push("market low $" + e.marketLow.toFixed(2)),
+        !1 === e.available && r.push("unavailable"),
+        (l.textContent = r.filter(Boolean).join("  ·  ")),
+        "Inventory" === e.src &&
+          isFinite(e.stock) &&
+          e.stock <= 0 &&
+          (l.style.color = "#f87171"),
+        n.append(o, l),
+        i.appendChild(n));
+    }),
+    n)
+  ) {
+    const e = document.createElement("div");
+    ((e.style.cssText = "padding:7px 10px;font-size:11px;color:#64748b"),
+      (e.textContent = n),
+      i.appendChild(e));
+  }
+  t.length || n || _invLookupHide();
+}
+function _invLookupPick(e) {
+  const t = _invLookup.items[e],
+    n = _invLookup.input;
+  if (!t || !n) return;
+  const i = n.closest(".inv-line-row");
+  if ((_invLookupHide(), !i)) return;
+  ((i.querySelector(".inv-li-desc").value = t.description),
+    (i.querySelector(".inv-li-part").value = t.partNumber),
+    t.price > 0 &&
+      (i.querySelector(".inv-li-price").value = t.price.toFixed(2)));
+  const o = i.querySelector(".inv-li-qty");
+  (Number(o.value) || (o.value = 1),
+    "Inventory" === t.src &&
+      isFinite(t.stock) &&
+      t.stock <= 0 &&
+      showToast(t.partNumber + " shows 0 in stock", "warning"),
+    o.focus(),
+    o.select(),
+    _invUpdateTotals());
+}
+async function _invLookupRun(e) {
+  const t = e.closest(".inv-line-row"),
+    n = e.value.trim();
+  if (!t || n.length < 2) return void _invLookupHide();
+  _invLookup.input = e;
+  const i = ++_invLookup.token;
+  _invLookup.abort && (_invLookup.abort.abort(), (_invLookup.abort = null));
+  const o = _invSearchLocal(n);
+  _invLookup.active = -1;
+  const s = _invExternalEnabled();
+  if (
+    (_invLookupRender(
+      t,
+      o,
+      s
+        ? "Searching supplier catalog…"
+        : o.length
+          ? ""
+          : "No match in inventory — keep typing to enter it manually",
+    ),
+    !s)
+  )
+    return;
+  const a = new AbortController();
+  _invLookup.abort = a;
+  try {
+    const e = await _invSearchExternal(n, a.signal);
+    if (i !== _invLookup.token) return;
+    _invLookupRender(t, o.concat(e), e.length ? "" : "No supplier results");
+  } catch (e) {
+    if (i !== _invLookup.token || (e && "AbortError" === e.name)) return;
+    _invLookupRender(t, o, "Supplier catalog unavailable");
+  }
+}
+function invoiceSettingsCardHtml() {
+  const e = getAppSettings();
+  return `\n    <div class="glass-card rounded-2xl p-6">\n      <h3 class="text-base font-bold text-white mb-5 flex items-center gap-2">\n        <i class="ph-bold ph-receipt text-cyan-400"></i> Invoicing\n      </h3>\n      <div class="space-y-3">\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default due period (days)</label>\n          <input id="inv_set_dueDays" type="number" min="1" value="${e.invoiceDueDays || 30}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default notes to customer</label>\n          <textarea id="inv_set_notes" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceNotes || "Thank you for your business!"}</textarea>\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default terms</label>\n          <textarea id="inv_set_terms" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceTerms || "Payment due within 30 days of invoice date."}</textarea>\n        </div>\n        <p class="text-[11px] text-slate-500">Business name, logo, phone, email, address, and tax rate come from your Business Profile above — invoices reuse those automatically.</p>\n        <button onclick="saveInvoiceSettings()" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white mt-1">Save Invoice Defaults</button>\n      </div>\n    </div>\n  `;
+}
+function saveInvoiceSettings() {
+  (saveAppSettings({
+    invoiceDueDays:
+      parseInt(document.getElementById("inv_set_dueDays").value) || 30,
+    invoiceNotes: document.getElementById("inv_set_notes").value,
+    invoiceTerms: document.getElementById("inv_set_terms").value,
+  }),
+    showToast("Invoice defaults saved", "success"));
+}
+!(function () {
+  if ("undefined" == typeof document || document.__invLookupBound) return;
+  document.__invLookupBound = !0;
+  const e = (e) => e && e.matches && e.matches(".inv-li-desc, .inv-li-part");
+  (document.addEventListener("input", (t) => {
+    if (t.target && t.target.closest && t.target.closest("#invoiceForm"))
+      _invUpdateTotals();
+    if (!e(t.target)) return;
+    clearTimeout(_invLookup.timer);
+    const n = _invExternalEnabled() ? 300 : 80;
+    _invLookup.timer = setTimeout(() => _invLookupRun(t.target), n);
+  }),
+    document.addEventListener(
+      "keydown",
+      (t) => {
+        if (!_invLookup.menu || !e(t.target)) return;
+        const n = _invLookup.items.length;
+        if ("ArrowDown" === t.key || "ArrowUp" === t.key) {
+          if (!n) return;
+          (t.preventDefault(),
+            (_invLookup.active =
+              "ArrowDown" === t.key
+                ? Math.min(n - 1, _invLookup.active + 1)
+                : Math.max(0, _invLookup.active - 1)),
+            Array.from(_invLookup.menu.querySelectorAll("[data-i]")).forEach(
+              (e, t) => {
+                ((e.style.background =
+                  t === _invLookup.active ? "#1e293b" : ""),
+                  t === _invLookup.active &&
+                    e.scrollIntoView({ block: "nearest" }));
+              },
+            ));
+        } else
+          "Enter" === t.key && _invLookup.active >= 0
+            ? (t.preventDefault(), _invLookupPick(_invLookup.active))
+            : "Escape" === t.key && (t.stopPropagation(), _invLookupHide());
+      },
+      !0,
+    ),
+    document.addEventListener("mousedown", (t) => {
+      !_invLookup.menu ||
+        _invLookup.menu.contains(t.target) ||
+        e(t.target) ||
+        _invLookupHide();
+    }));
+})();
