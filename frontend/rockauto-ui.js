@@ -1,4 +1,10 @@
-/* RockAutoUI v3.7.15 — renderers for the RockAuto catalog flow.
+/* RockAutoUI v3.7.16 — renderers for the RockAuto catalog flow.
+ * v3.7.16: upstream scraper rows are cleaned defensively before render —
+ * embedded prices / "add to cart" / "Out of Stock" text stripped from names
+ * (embedded price salvaged when the price field is empty), bare part-number
+ * and empty rows dropped, "Unknown" brands hidden, exact duplicates removed,
+ * priced parts first. Junk originates upstream (worker proxies the Python
+ * catalog service verbatim); the client never renders it raw.
  * Fixes vs minified original: offline-catalog notice is translated to
  * plain language (the worker notice contains deploy instructions meant for
  * developers, not shop staff), parts rows get an Add button wired by the
@@ -20,6 +26,95 @@ const RockAutoUI = (() => {
       else if (c) node.appendChild(c);
     }
     return node;
+  }
+  // ── Upstream row cleaning (v3.7.16) ─────────────────────────────────────
+  const JUNK_PHRASES = [
+    /\badd to cart\b/gi, /\bout of stock\b/gi, /\bnotify me\b/gi,
+    /\bin stock\b/gi, /\bchoose\b[^|]*$/gi, /\binfo\b\s*$/gi,
+    /\bcore charge\b[^|]*$/gi, /\bprice\b\s*:/gi
+  ];
+  function decodeEntities(s) {
+    return String(s == null ? '' : s)
+      .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'")
+      .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&nbsp;/gi, ' ');
+  }
+  function parsePrice(v) {
+    if (v == null || v === '') return null;
+    const m = String(v).replace(/,/g, '').match(/\d+(?:\.\d{1,2})?/);
+    if (!m) return null;
+    const n = parseFloat(m[0]);
+    return isFinite(n) && n > 0 ? n : null;
+  }
+  // Returns { name, salvagedPrice } with scraped commerce text removed.
+  function cleanName(raw) {
+    let s = decodeEntities(raw).replace(/\s+/g, ' ').trim();
+    let salvagedPrice = null;
+    const priceMatch = s.match(/\$\s?([\d,]+(?:\.\d{1,2})?)/);
+    if (priceMatch) salvagedPrice = parsePrice(priceMatch[1]);
+    s = s.replace(/\$\s?[\d,]+(?:\.\d{1,2})?/g, ' ');
+    for (const re of JUNK_PHRASES) s = s.replace(re, ' ');
+    s = s.replace(/[|•·]+/g, ' ').replace(/\s{2,}/g, ' ')
+      .replace(/^[\s\-–—,.:;()\[\]]+|[\s\-–—,.:;()\[\]]+$/g, '').trim();
+    return { name: s, salvagedPrice };
+  }
+  function cleanBrand(raw) {
+    const b = decodeEntities(raw).replace(/\s+/g, ' ').trim();
+    return /^(unknown|n\/?a|none|-|—)$/i.test(b) ? '' : b;
+  }
+  const isBareCode = (name) =>
+    !!name && !/\s/.test(name) && /\d/.test(name) && /^[A-Za-z0-9][A-Za-z0-9\-./]*$/.test(name) && name.length >= 4;
+  // Clean + dedupe + sort (priced first, stable otherwise).
+  // Returns { parts, dropped } — parts carry numeric price or null.
+  function cleanParts(rawParts) {
+    const rows = [];
+    let dropped = 0;
+    const namedCodes = new Set();
+    for (const p of rawParts || []) {
+      const { name } = cleanName(p && p.name);
+      if (name && !isBareCode(name) && p.part_number) namedCodes.add(String(p.part_number).toLowerCase());
+      if (name && !isBareCode(name)) namedCodes.add(name.toLowerCase());
+    }
+    for (const p of rawParts || []) {
+      if (!p) { dropped++; continue; }
+      const { name, salvagedPrice } = cleanName(p.name);
+      const brand = cleanBrand(p.brand);
+      const partNumber = decodeEntities(p.part_number).trim();
+      const price = parsePrice(p.price) != null ? parsePrice(p.price) : salvagedPrice;
+      if (!name) {
+        if (partNumber && (brand || price != null)) {
+          rows.push({ name: 'Part ' + partNumber, brand, part_number: partNumber, price });
+        } else dropped++;
+        continue;
+      }
+      if (isBareCode(name)) {
+        // Bare part-number row: junk duplicate when a named row covers it,
+        // or when it carries no price. Keep only a priced, branded code row
+        // that nothing else covers — it is still orderable information.
+        const covered = namedCodes.has(name.toLowerCase()) ||
+          (partNumber && namedCodes.has(partNumber.toLowerCase()));
+        if (covered || price == null) { dropped++; continue; }
+        rows.push({ name, brand, part_number: partNumber || name, price });
+        continue;
+      }
+      rows.push({ name, brand, part_number: partNumber, price });
+    }
+    // Dedupe: same name+brand+part number keeps the best row
+    // (priced beats unpriced, then lowest price).
+    const byKey = new Map();
+    for (const r of rows) {
+      const key = (r.name + '|' + r.brand + '|' + r.part_number).toLowerCase();
+      const prev = byKey.get(key);
+      if (!prev) { byKey.set(key, r); continue; }
+      dropped++;
+      const better = (prev.price == null && r.price != null) ||
+        (prev.price != null && r.price != null && r.price < prev.price);
+      if (better) byKey.set(key, r);
+    }
+    const parts = Array.from(byKey.values())
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => ((a.r.price == null) - (b.r.price == null)) || (a.i - b.i))
+      .map((x) => x.r);
+    return { parts, dropped };
   }
   function friendlyNotice(data) {
     const raw = (data && data.notice) || '';
@@ -118,7 +213,8 @@ const RockAutoUI = (() => {
     listView(container, 'Part Categories (' + data.count + ')', ul, data);
   }
   function renderParts(container, data) {
-    if (!data.parts || !data.parts.length) {
+    const { parts, dropped } = cleanParts(data && data.parts);
+    if (!parts.length) {
       return showEmpty(container,
         'No live parts for this selection. ' +
         (data && data.source === 'offline-catalog'
@@ -133,41 +229,57 @@ const RockAutoUI = (() => {
       el('th', { textContent: '' })
     ])]));
     const tbody = el('tbody');
-    for (const p of data.parts) {
-      const num = parseFloat(String(p.price).replace(/[^0-9.]/g,''));
-      const price = isFinite(num) && num > 0 ? '$' + num.toFixed(2) : (p.price != null && p.price !== '' ? p.price : '—');
+    for (const p of parts) {
+      const nameCell = el('td', {}, [document.createTextNode(p.name)]);
+      if (p.part_number) {
+        // Number column is hidden on phones; keep it visible under the name.
+        nameCell.appendChild(el('div', { className: 'rockauto-part-number', textContent: '#' + p.part_number }));
+      }
       tbody.appendChild(el('tr', { className: 'rockauto-part-row' }, [
-        el('td', { textContent: p.name || 'Unknown' }),
+        nameCell,
         el('td', { textContent: p.part_number || '—' }),
         el('td', { textContent: p.brand || '—' }),
-        el('td', { textContent: String(price), className: 'rockauto-price' }),
+        p.price != null
+          ? el('td', { textContent: '$' + p.price.toFixed(2), className: 'rockauto-price' })
+          : el('td', { textContent: 'Price unavailable', className: 'rockauto-price-na' }),
         el('td', {}, [el('button', {
           textContent: 'Add', type: 'button', className: 'rockauto-add-btn',
-          'data-name': p.name || '', 'data-part-number': p.part_number || '',
-          'data-brand': p.brand || '', 'data-price': String(p.price != null ? p.price : ''),
-          'aria-label': 'Add ' + (p.name || 'part') + ' to inventory'
+          'data-name': p.name, 'data-part-number': p.part_number || '',
+          'data-brand': p.brand || '', 'data-price': p.price != null ? p.price.toFixed(2) : '',
+          'aria-label': 'Add ' + p.name + ' to inventory'
         })])
       ]));
     }
     table.appendChild(tbody);
-    listView(container, 'Parts (' + data.count + ')', table, data);
+    container.innerHTML = '';
+    addNotice(container, data);
+    container.appendChild(el('h3', { textContent: 'Parts (' + parts.length + ')' }));
+    if (dropped > 0) {
+      container.appendChild(el('p', { className: 'rockauto-cleaned-note',
+        textContent: dropped + ' duplicate or incomplete listing' + (dropped === 1 ? '' : 's') + ' hidden.' }));
+    }
+    container.appendChild(table);
   }
   function renderSearchResults(container, data) {
-    const results = data.results || [];
+    const { parts: results } = cleanParts((data.results || []).map((r) => ({
+      name: r.name, brand: r.brand, part_number: r.part_number, price: r.price
+    })));
     if (!results.length) return showEmpty(container, 'No results for "' + data.query + '".', data);
     const ul = el('ul', { className: 'rockauto-search-list', id: 'rockauto-search-results' });
     for (const r of results) {
+      const bits = [r.brand, r.part_number ? '#' + r.part_number : '',
+        r.price != null ? '$' + r.price.toFixed(2) : ''].filter(Boolean).join(' · ');
       ul.appendChild(el('li', { className: 'rockauto-search-item' }, [
-        el('strong', { textContent: r.name || 'Unknown' }),
-        r.description ? el('span', { textContent: ' — ' + r.description }) : null
+        el('strong', { textContent: r.name }),
+        bits ? el('span', { textContent: ' — ' + bits }) : null
       ]));
     }
-    listView(container, 'Search: "' + data.query + '" (' + data.count + ')', ul, data);
+    listView(container, 'Search: "' + data.query + '" (' + results.length + ')', ul, data);
   }
   return Object.freeze({
     el, showLoading, showError, showEmpty, renderNoticeBanner: noticeBanner, addNotice,
     renderMakes, renderYears, renderModels, renderEngines, renderCategories,
-    renderParts, renderSearchResults
+    renderParts, renderSearchResults, cleanParts, cleanName
   });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RockAutoUI;

@@ -630,7 +630,7 @@ html.light-mode .inv-blank-option-print{color:#1d4ed8}
   .inv-action-btn{min-height:48px;padding:10px 8px;font-size:14px;border-radius:12px}
 }
 
-/* ---------- Invoice editor hardening (v3.7.15) ----------
+/* ---------- Invoice editor hardening (v3.7.16) ----------
    Scoped, high-specificity layout guarantees so no other stylesheet
    (or a stale cached copy) can stagger the fields inline again. */
 #modalContent .inv-editor,#modalContent .inv-form{display:flex;flex-direction:column;min-height:0;max-width:100%;box-sizing:border-box}
@@ -652,18 +652,18 @@ html.light-mode .inv-blank-option-print{color:#1d4ed8}
   #modalContent .inv-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
-/* Invoice editor surface fully opaque (v3.7.15): no page bleed-through
+/* Invoice editor surface fully opaque (v3.7.16): no page bleed-through
    where backdrop-filter is weak/unsupported. */
 #modalContent.inv-modal-opaque,#modalContent:has(.inv-editor){background:linear-gradient(180deg,rgb(24,34,58),rgb(14,21,38))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.light-mode #modalContent.inv-modal-opaque,html.light-mode #modalContent:has(.inv-editor){background:rgb(255,255,255)!important}
 
-/* Audit fixes (v3.7.15): minimum 44px tap targets */
+/* Audit fixes (v3.7.16): minimum 44px tap targets */
 .seg-btn{min-height:44px}
 .toggle-track{min-height:44px}
 .toggle-thumb{top:8px}
 button[onclick*="quickStockAdjust"]{min-width:44px;min-height:44px}
 
-/* v3.7.15 audit fixes: >=44px hit areas (visual size kept where slim) */
+/* v3.7.16 audit fixes: >=44px hit areas (visual size kept where slim) */
 #headerHandle{min-height:44px!important;min-width:76px;padding-top:8px;padding-bottom:8px}
 button[onclick^="clearAuditLogs"],.rockauto-retry-btn{min-height:44px}
 #pc-uni-close{width:44px!important;height:44px!important;min-width:44px;min-height:44px}
@@ -682,3 +682,18 @@ button[class*="p-1.5"]{min-width:44px;min-height:44px;display:inline-flex;align-
 .rockauto-crumb{font-size:12.5px;font-family:var(--font-sans)}
 #pc-uni-manual-btn{white-space:nowrap;flex:0 0 auto}
 #pc-uni-manual{min-width:0}
+
+/* v3.7.16 RockAuto cleaned rows */
+.rockauto-part-number{font-size:11.5px;color:#94a3b8;margin-top:2px;word-break:break-all}
+.rockauto-price-na{color:#94a3b8;font-size:12px;white-space:nowrap}
+.rockauto-cleaned-note{font-size:12px;color:#94a3b8;margin:-4px 0 10px}
+#pc-uni-part-manual{font-size:16px!important;min-height:48px;min-width:0}
+#pc-uni-part-manual-btn{min-height:48px;white-space:nowrap;flex:0 0 auto}
+@media (max-width:640px){
+  .rockauto-parts-table{table-layout:fixed}
+  .rockauto-parts-table th:nth-child(1),.rockauto-parts-table td:nth-child(1){width:40%}
+  .rockauto-parts-table th:nth-child(3),.rockauto-parts-table td:nth-child(3){width:22%;word-break:break-word}
+  .rockauto-parts-table th:nth-child(4),.rockauto-parts-table td:nth-child(4){width:20%}
+  .rockauto-parts-table th:nth-child(5),.rockauto-parts-table td:nth-child(5){width:18%}
+  .rockauto-add-btn{min-width:56px;width:100%}
+}

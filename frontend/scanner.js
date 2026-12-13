@@ -80,6 +80,10 @@
           '<video id="pc-uni-ocr-video" autoplay playsinline muted style="width:100%;max-width:560px;margin:0 auto;display:block;border-radius:12px;background:#000;"></video>' +
           '<p id="pc-uni-ocr-status" class="text-center text-sm text-slate-400 my-3">Photograph the printed part number, then tap Capture.</p>' +
           '<button id="pc-uni-ocr-capture" class="w-full py-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition"><i class="ph-bold ph-camera"></i> Capture Part #</button>' +
+          '<div class="flex gap-2 mt-3">' +
+            '<input id="pc-uni-part-manual" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="Or type the part #" aria-label="Type part number manually" class="glass-input flex-1 px-3 py-3 rounded-lg text-sm text-white">' +
+            '<button id="pc-uni-part-manual-btn" class="px-4 py-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition">Look up</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
     document.body.appendChild(wrap);
@@ -91,6 +95,8 @@
     el('pc-uni-manual-btn').addEventListener('click', submitManual);
     el('pc-uni-manual').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitManual(); } });
     el('pc-uni-ocr-capture').addEventListener('click', capturePartNumberPhoto);
+    el('pc-uni-part-manual-btn').addEventListener('click', submitPartManual);
+    el('pc-uni-part-manual').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitPartManual(); } });
     el('pc-uni-torch').addEventListener('click', toggleTorch);
     el('pc-uni-switch').addEventListener('click', switchCamera);
     document.addEventListener('visibilitychange', function () { if (document.hidden && state.open) closeScanner(); });
@@ -208,7 +214,7 @@
     stopBarcode().then(function () {
       if (!state.open || state.mode !== 'part') return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setOcrStatus('Camera is not available in this browser. Type the part # in the Barcode tab instead.');
+        setOcrStatus('Camera is not available in this browser. Type the part # below instead.');
         return;
       }
       navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
@@ -298,6 +304,8 @@
     tp.className = 'flex-1 py-2 rounded-full text-xs font-semibold transition text-slate-400';
     var manual = el('pc-uni-manual');
     if (manual) manual.value = '';
+    var partManual = el('pc-uni-part-manual');
+    if (partManual) partManual.value = '';
     el('pc-uni-scan').hidden = false;
     setStatus('Starting camera…');
     // Wait one frame so the reader element has layout before the lib measures it.
@@ -372,6 +380,14 @@
     try { routeResult(code); } catch (e) { console.error('[UniScan] manual route', e); }
   }
 
+  function submitPartManual() {
+    var input = el('pc-uni-part-manual');
+    var code = input ? input.value.trim() : '';
+    if (!code) { setOcrStatus('Type a part number, then tap Look up.'); return; }
+    closeScanner();
+    try { routeResult(code); } catch (e) { console.error('[UniScan] part manual route', e); }
+  }
+
   // ── Part # OCR (same downstream flow the legacy OCR pane used) ─────────────
   function capturePartNumberPhoto() {
     var v = el('pc-uni-ocr-video');
@@ -380,7 +396,7 @@
     if (typeof window.loadTesseract !== 'function' || typeof window.extractPartNumber !== 'function' || !window.Tesseract) {
       // Tesseract loads lazily through the app's helper; without it OCR is unavailable.
       if (typeof window.loadTesseract !== 'function') {
-        setOcrStatus('Text reader unavailable in this build. Type the part # in the Barcode tab instead.');
+        setOcrStatus('Text reader unavailable right now. Type the part # below instead.');
         return;
       }
     }
