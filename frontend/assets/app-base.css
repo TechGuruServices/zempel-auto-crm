@@ -1,0 +1,754 @@
+/* PartsCommand app base styles v3.7.18 — extracted verbatim from index.html inline <style> (monolith split). Cascade position preserved. */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0a0f1a;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #172033;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    .glass-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.9) 100%);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.5);
+    }
+
+    .glass-input {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      transition: all 0.2s ease;
+    }
+
+    .glass-input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+      outline: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #60a5fa, #3b82f6);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-amber {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      transition: all 0.2s ease;
+    }
+
+    .btn-amber:hover {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      transform: translateY(-1px);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      transition: all 0.2s ease;
+    }
+
+    .nav-item {
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .nav-item.active {
+      background: linear-gradient(90deg, rgba(59, 130, 246, 0.15) 0%, transparent 100%);
+      border-left: 3px solid #3b82f6;
+    }
+
+    .nav-item:hover:not(.active) {
+      background: rgba(30, 41, 59, 0.5);
+    }
+
+    .metric-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+    }
+
+    .metric-card.blue::before {
+      background: linear-gradient(90deg, #3b82f6, #06b6d4);
+    }
+
+    .metric-card.amber::before {
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+    }
+
+    .metric-card.green::before {
+      background: linear-gradient(90deg, #10b981, #06b6d4);
+    }
+
+    .metric-card.purple::before {
+      background: linear-gradient(90deg, #8b5cf6, #3b82f6);
+    }
+
+    .table-row {
+      transition: all 0.15s ease;
+    }
+
+    .table-row:hover {
+      background: rgba(59, 130, 246, 0.08);
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-slide-in {
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes pulse-glow {
+
+      0%,
+      100% {
+        box-shadow: 0 0 5px rgba(59, 130, 246, 0.3);
+      }
+
+      50% {
+        box-shadow: 0 0 20px rgba(59, 130, 246, 0.6);
+      }
+    }
+
+    .pulse-glow {
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+
+    @keyframes scan-line {
+      0% {
+        top: 0;
+      }
+
+      50% {
+        top: 100%;
+      }
+
+      100% {
+        top: 0;
+      }
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #3b82f6, transparent);
+      animation: scan-line 2s linear infinite;
+    }
+
+    .modal-overlay {
+      background: rgba(0, 0, 0, 0.7);
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    /* ---- Logo rendering ---- */
+    .brand-logo {
+      display: block;
+      max-width: min(100%, 160px);
+      width: auto;
+      height: auto;
+      max-height: 80px;
+      margin: 0 auto;
+      object-fit: contain;
+      object-position: center center;
+      transform: translateZ(0);
+      margin: 8px 0;
+      transition: all 0.3s ease;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1));
+    }
+
+    .brand-logo-overlay {
+      display: block;
+      max-width: min(100%, 180px);
+      width: auto;
+      height: auto;
+      max-height: 90px;
+      margin: 0 auto;
+      object-fit: contain;
+      object-position: center center;
+      transform: translateZ(0);
+      margin: 10px 0;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
+    }
+
+    .header-logo-mobile {
+      height: 32px;
+      width: auto;
+      object-fit: contain;
+    }
+
+    .mobile-nav-safe-bottom {
+      padding-bottom: calc(env(safe-area-inset-bottom, 8px) + 4px);
+    }
+
+    @media (max-width: 768px) {
+      .mobile-nav {
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+
+      .main-content {
+        padding-bottom: 80px;
+      }
+    }
+
+    /* ── Light Mode Theme ───────────────────────────────────────────────── */
+    html.light-mode body {
+      background: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+
+    html.light-mode aside#sidebar {
+      background: #ffffff !important;
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode #mobileNavOverlay>div {
+      background: #ffffff !important;
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode header {
+      background: rgba(255, 255, 255, 0.93) !important;
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode nav.mobile-nav {
+      background: rgba(255, 255, 255, 0.97) !important;
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode .glass-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.97) 0%, rgba(248, 250, 252, 0.99) 100%) !important;
+      border-color: rgba(203, 213, 225, 0.7) !important;
+    }
+
+    html.light-mode .glass-input {
+      background: rgba(241, 245, 249, 0.95) !important;
+      border-color: rgba(203, 213, 225, 0.9) !important;
+      color: #0f172a !important;
+    }
+
+    html.light-mode .glass-input::placeholder {
+      color: #94a3b8 !important;
+    }
+
+    html.light-mode .glass-input:focus {
+      border-color: #3b82f6 !important;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+    }
+
+    html.light-mode #modalContent {
+      background: #ffffff !important;
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode .text-white {
+      color: #0f172a !important;
+    }
+
+    html.light-mode .text-slate-100,
+    html.light-mode .text-slate-200 {
+      color: #1e293b !important;
+    }
+
+    html.light-mode .text-slate-300 {
+      color: #334155 !important;
+    }
+
+    html.light-mode .text-slate-400 {
+      color: #475569 !important;
+    }
+
+    html.light-mode .text-slate-500 {
+      color: #64748b !important;
+    }
+
+    html.light-mode .bg-slate-950 {
+      background-color: #f1f5f9 !important;
+    }
+
+    html.light-mode .bg-slate-900 {
+      background-color: #ffffff !important;
+    }
+
+    html.light-mode .bg-slate-800\/50 {
+      background-color: rgba(241, 245, 249, 0.85) !important;
+    }
+
+    html.light-mode .border-slate-800 {
+      border-color: #e2e8f0 !important;
+    }
+
+    html.light-mode .border-slate-700,
+    html.light-mode .border-slate-700\/50 {
+      border-color: rgba(203, 213, 225, 0.8) !important;
+    }
+
+    html.light-mode .nav-item:hover:not(.active) {
+      background: rgba(241, 245, 249, 0.9) !important;
+    }
+
+    html.light-mode .nav-item.active {
+      background: linear-gradient(90deg, rgba(59, 130, 246, 0.1) 0%, transparent 100%) !important;
+    }
+
+    html.light-mode .table-row:hover {
+      background: rgba(59, 130, 246, 0.05) !important;
+    }
+
+    html.light-mode ::-webkit-scrollbar-track {
+      background: #f1f5f9 !important;
+    }
+
+    html.light-mode ::-webkit-scrollbar-thumb {
+      background: #cbd5e1 !important;
+    }
+
+    html.light-mode ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8 !important;
+    }
+
+    html.light-mode select option {
+      background: #ffffff;
+      color: #0f172a;
+    }
+
+    html.light-mode .metric-card::before {
+      opacity: 0.8;
+    }
+
+    html.light-mode .brand-logo,
+    html.light-mode .brand-logo-overlay {
+      background: rgba(15, 23, 42, 0.8) !important;
+      -webkit-backdrop-filter: blur(6px) !important;
+      backdrop-filter: blur(6px) !important;
+      border-radius: 12px !important;
+      padding: 6px !important;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
+    }
+
+    /* ── Toggle switch ──────────────────────────────────────────────────── */
+    .toggle-track {
+      width: 48px;
+      height: 26px;
+      border-radius: 13px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.25s ease;
+      background: #334155;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      border: none;
+      outline: none;
+    }
+
+    .toggle-track.on {
+      background: #3b82f6;
+    }
+
+    .toggle-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.25s ease;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
+
+    .toggle-track.on .toggle-thumb {
+      transform: translateX(22px);
+    }
+
+    /* ── System font stack (replaces Google Fonts — works offline) ───────── */
+    :root {
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'Source Code Pro',
+        Menlo, Monaco, Consolas, 'Courier New', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+    }
+
+    .font-mono,
+    code,
+    pre {
+      font-family: var(--font-mono);
+    }
+
+    .animated-techguru {
+      background: linear-gradient(to right,
+          #1e3a8a,
+          #581c87,
+          #db2777,
+          #ea580c,
+          #16a34a,
+          #dc2626,
+          #1e3a8a);
+      background-size: 300% 100%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      color: transparent;
+      animation: gradient-text-anim 6s ease infinite;
+    }
+
+    @keyframes gradient-text-anim {
+      0% {
+        background-position: 0% 50%;
+      }
+
+      50% {
+        background-position: 100% 50%;
+      }
+
+      100% {
+        background-position: 0% 50%;
+      }
+    }
+
+    /* ==================== ROCKAUTO CATALOG COMPONENTS ==================== */
+    .rockauto-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      padding: 3rem 1rem;
+      color: #94a3b8;
+      font-size: 0.875rem;
+    }
+
+    .rockauto-spinner {
+      width: 2.25rem;
+      height: 2.25rem;
+      border: 3px solid rgba(59, 130, 246, 0.25);
+      border-top-color: #3b82f6;
+      border-radius: 9999px;
+      animation: ra-spin 0.9s linear infinite;
+    }
+
+    @keyframes ra-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .rockauto-error {
+      text-align: center;
+      padding: 2.5rem 1rem;
+      color: #fca5a5;
+      font-size: 0.875rem;
+    }
+
+    .rockauto-retry-btn {
+      margin-top: 0.75rem;
+      padding: 0.5rem 1.25rem;
+      border-radius: 0.5rem;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .rockauto-retry-btn:hover {
+      background: linear-gradient(135deg, #60a5fa, #3b82f6);
+      transform: translateY(-1px);
+    }
+
+    .rockauto-empty {
+      text-align: center;
+      padding: 2.5rem 1rem;
+      color: #64748b;
+      font-size: 0.875rem;
+    }
+
+    .rockauto-notice {
+      margin: 0 0 1rem;
+      padding: 0.625rem 0.875rem;
+      border-radius: 0.5rem;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fcd34d;
+      font-size: 0.75rem;
+      line-height: 1.5;
+    }
+
+    #rockauto-content h3 {
+      color: #e2e8f0;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      margin-bottom: 0.75rem;
+    }
+
+    .rockauto-makes-list,
+    .rockauto-models-list,
+    .rockauto-engines-list,
+    .rockauto-categories-list,
+    .rockauto-search-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 0.5rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .rockauto-search-list {
+      grid-template-columns: 1fr;
+    }
+
+    .rockauto-years-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 0.5rem;
+    }
+
+    .rockauto-make-btn,
+    .rockauto-year-btn,
+    .rockauto-model-btn,
+    .rockauto-engine-btn,
+    .rockauto-category-btn {
+      width: 100%;
+      padding: 0.625rem 0.75rem;
+      border-radius: 0.5rem;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      color: #cbd5e1;
+      font-size: 0.8125rem;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .rockauto-year-btn {
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .rockauto-make-btn:hover,
+    .rockauto-year-btn:hover,
+    .rockauto-model-btn:hover,
+    .rockauto-engine-btn:hover,
+    .rockauto-category-btn:hover {
+      border-color: rgba(59, 130, 246, 0.5);
+      background: rgba(30, 41, 59, 0.9);
+      color: #fff;
+      transform: translateY(-1px);
+    }
+
+    .rockauto-parts-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+
+    .rockauto-parts-table th {
+      text-align: left;
+      padding: 0.625rem 0.75rem;
+      color: #94a3b8;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+
+    .rockauto-parts-table td {
+      padding: 0.625rem 0.75rem;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.6);
+      color: #e2e8f0;
+    }
+
+    .rockauto-parts-table .rockauto-price {
+      color: #4ade80;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .rockauto-search-item {
+      padding: 0.625rem 0.75rem;
+      border-radius: 0.5rem;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(51, 65, 85, 0.4);
+      color: #cbd5e1;
+      font-size: 0.8125rem;
+    }
+
+    .rockauto-search-item span {
+      color: #64748b;
+    }
+
+    html.light-mode .rockauto-make-btn,
+    html.light-mode .rockauto-year-btn,
+    html.light-mode .rockauto-model-btn,
+    html.light-mode .rockauto-engine-btn,
+    html.light-mode .rockauto-category-btn {
+      background: rgba(241, 245, 249, 0.9);
+      border-color: rgba(148, 163, 184, 0.4);
+      color: #334155;
+    }
+
+    html.light-mode #rockauto-content h3 { color: #0f172a; }
+    html.light-mode .rockauto-empty { color: #64748b; }
+    html.light-mode .rockauto-error { color: #dc2626; }
+  
+    /* Dashboard metric cards: tappable affordance */
+    .metric-card { position: relative; }
+    .metric-card::after {
+      content: "Tap to view \203A";
+      position: absolute; right: 12px; bottom: 8px;
+      font-size: 10px; color: #64748b; font-weight: 500;
+      opacity: 0; transition: opacity .2s;
+    }
+    .metric-card:hover::after { opacity: 1; }
+    @media (hover: none) { .metric-card::after { opacity: .8; } }
+    /* 44px minimum touch targets on touch devices */
+    @media (hover: none) {
+      button, .btn-primary, .btn-secondary, a.nav-item, .mobile-nav-btn { min-height: 44px; }
+      .mobile-nav-btn { min-width: 56px; }
+    }
+
+  
+    /* Sticky header: hidden at all times until summoned via #headerHandle.
+       When hidden it collapses to zero height so it frees screen space
+       (transform alone would leave its layout box reserving space). */
+    #appHeader {
+      max-height: 320px;
+      overflow: hidden;
+      opacity: 1;
+      transition: max-height .36s cubic-bezier(0.4,0,0.2,1), opacity .25s ease,
+                  padding-top .36s cubic-bezier(0.4,0,0.2,1), padding-bottom .36s cubic-bezier(0.4,0,0.2,1);
+      will-change: max-height;
+    }
+    #appHeader#appHeader{padding-top:calc(env(safe-area-inset-top,0px) + 0.75rem)}
+    .header-hidden {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0 !important;
+      padding-bottom: 0;
+    }
+    /* Floating summon handle: small pill pinned to the top edge. Tapping it
+       slides the header in/out; it docks under the header while open. */
+    #headerHandle {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: 68px;
+      height: 28px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15,23,42,.55);
+      -webkit-backdrop-filter: blur(12px) saturate(150%);
+      backdrop-filter: blur(12px) saturate(150%);
+      border: 1px solid var(--stroke);
+      color: var(--text-3);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: top .32s cubic-bezier(0.4,0,0.2,1), background .2s, color .2s;
+      box-shadow: 0 6px 18px -8px rgba(0,0,0,.6);
+    }
+    #headerHandle i { font-size: 15px; transition: transform .3s cubic-bezier(0.4,0,0.2,1); }
+    #headerHandle.is-open i { transform: rotate(180deg); }
+    #headerHandle:active { transform: translateX(-50%) scale(.94); }
+    html.light-mode #headerHandle { background: rgba(255,255,255,.72); }
+
+  
+/* Scanner — single unified glass system (neon treatment) */
+.scan-frame{--ft:22%;--fb:22%;--fx:12%}
+#add-part-scanner-container .scan-frame{--ft:12%;--fb:30%;--fx:10%}
+#qr-reader video,#add-part-qr-reader video{object-fit:cover!important}
+#qr-reader #qr-shaded-region,#add-part-qr-reader #qr-shaded-region{display:none!important}
+/* status text -> centered frosted pill */
+#scan-status,#add-part-scan-status,#ocr-status{position:absolute!important;top:auto!important;right:auto!important;left:50%!important;bottom:12px!important;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:6px 14px!important;border-radius:999px;font-size:12px!important;line-height:1.35;font-weight:500;letter-spacing:.01em;text-align:center;background:rgba(255,255,255,.14)!important;background-image:none!important;-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:6!important}
+#scan-status:not(.text-red-400),#add-part-scan-status:not(.text-red-400),#ocr-status:not(.text-red-400){color:#fff!important}
+#add-part-scan-status{font-size:11px!important;bottom:8px!important;padding:5px 11px!important}
+/* mode switch + close + capture -> glass controls */
+[role="tablist"][aria-label="Scan mode"]{background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.12);padding:3px!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+[role="tablist"][aria-label="Scan mode"]>button{background:transparent!important;color:rgba(226,232,240,.6)!important;font-weight:500!important;transition:background .2s,color .2s}
+[role="tablist"][aria-label="Scan mode"]>button[aria-selected="true"]{background:rgba(255,255,255,.18)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.2)}
+button[aria-label="Close scanner"]{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#ocr-capture-btn{background:rgba(255,255,255,.14)!important;background-image:none!important;border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 18px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+@media (prefers-reduced-motion:reduce){.sf-line{animation:none;opacity:.5}}
+/* scanner UI in light mode: dark text on frosted pills */
+html.light-mode #scan-status,html.light-mode #add-part-scan-status,html.light-mode #ocr-status{background:rgba(255,255,255,.72)!important;border-color:rgba(15,23,42,.14)!important;box-shadow:0 4px 14px rgba(15,23,42,.12)}
+html.light-mode #scan-status:not(.text-red-400),html.light-mode #add-part-scan-status:not(.text-red-400),html.light-mode #ocr-status:not(.text-red-400){color:#0f172a!important}
+html.light-mode [role="tablist"][aria-label="Scan mode"]{background:rgba(15,23,42,.06)!important;border-color:rgba(15,23,42,.12)}
+html.light-mode [role="tablist"][aria-label="Scan mode"]>button{color:rgba(71,85,105,.7)!important}
+html.light-mode [role="tablist"][aria-label="Scan mode"]>button[aria-selected="true"]{background:rgba(255,255,255,.9)!important;color:#0f172a!important;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+html.light-mode button[aria-label="Close scanner"]{background:rgba(15,23,42,.06)!important;border-color:rgba(15,23,42,.12);color:#0f172a!important}
+html.light-mode #ocr-capture-btn{background:rgba(255,255,255,.7)!important;border-color:rgba(15,23,42,.14);color:#0f172a!important}

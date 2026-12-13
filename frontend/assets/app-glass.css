@@ -1,0 +1,37 @@
+/* PartsCommand glass v2 styles v3.7.18 — extracted verbatim from index.html #pc-glass-v2 (monolith split). Cascade position preserved. */
+
+:root{--font-sans:"SF Pro Display","SF Pro Text",-apple-system,BlinkMacSystemFont,"Inter",ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--pc-s1:4px;--pc-s2:8px;--pc-s3:12px;--pc-s4:16px;--pc-s5:24px;--pc-glass-bg:rgba(255,255,255,.06);--pc-glass-border:rgba(255,255,255,.08);--pc-glass-blur:blur(20px) saturate(180%);--pc-neon:125,211,252}
+html body{-webkit-font-smoothing:antialiased;letter-spacing:-.011em}
+html:not(.light-mode) body{background-color:#05070d;background-image:radial-gradient(60vmax 50vmax at 12% 8%,rgba(56,91,255,.28),transparent 60%),radial-gradient(55vmax 45vmax at 90% 18%,rgba(139,92,246,.22),transparent 62%),radial-gradient(70vmax 55vmax at 70% 100%,rgba(6,182,212,.18),transparent 65%),radial-gradient(50vmax 40vmax at 0% 90%,rgba(236,72,153,.10),transparent 60%),linear-gradient(180deg,#070b16,#04060c);background-attachment:fixed;background-repeat:no-repeat}
+html:not(.light-mode) .glass-card,html:not(.light-mode) #modalContent{background:var(--pc-glass-bg);-webkit-backdrop-filter:var(--pc-glass-blur);backdrop-filter:var(--pc-glass-blur);border:1px solid var(--pc-glass-border);border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06)}
+html:not(.light-mode) .glass-card .glass-card,html:not(.light-mode) #modalContent .glass-card{background:rgba(255,255,255,.04);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+html:not(.light-mode) .modal-overlay{background:rgba(2,4,10,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+html:not(.light-mode) .glass-input{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:12px}
+html:not(.light-mode) .glass-input:focus{border-color:rgba(var(--pc-neon),.7);box-shadow:0 0 0 3px rgba(var(--pc-neon),.14)}
+html:not(.light-mode) select option{background:#0f172a;color:#e2e8f0}
+html:not(.light-mode) aside#sidebar{background:rgba(255,255,255,.04);-webkit-backdrop-filter:var(--pc-glass-blur);backdrop-filter:var(--pc-glass-blur);border-right-color:var(--pc-glass-border)}
+html:not(.light-mode) nav.mobile-nav{background:rgba(10,14,26,.55);-webkit-backdrop-filter:var(--pc-glass-blur);backdrop-filter:var(--pc-glass-blur);border-top-color:var(--pc-glass-border)}
+html:not(.light-mode) #mobileNavOverlay>div{background:rgba(12,16,30,.72);-webkit-backdrop-filter:var(--pc-glass-blur);backdrop-filter:var(--pc-glass-blur);border-right-color:var(--pc-glass-border)}
+html:not(.light-mode) .btn-primary{border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 20px -6px rgba(59,130,246,.55),inset 0 1px 0 rgba(255,255,255,.25)}
+html:not(.light-mode) .btn-amber{border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 20px -6px rgba(245,158,11,.5),inset 0 1px 0 rgba(255,255,255,.25)}
+@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){html:not(.light-mode) .glass-card,html:not(.light-mode) #modalContent{background:rgba(20,28,48,.92)}}
+@media (prefers-reduced-transparency:reduce){html:not(.light-mode) .glass-card,html:not(.light-mode) #modalContent{background:rgba(20,28,48,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
+/* tap feedback */
+button:not(:disabled):not(#headerHandle):active,.btn-primary:active,.btn-amber:active,.btn-danger:active,.nav-item:active,.mobile-nav-item:active,.glass-card[onclick]:active,label.glass-card:active{transform:scale(.98);transition:transform .1s ease}
+/* scanner viewports: floating glass panel + neon crosshairs + laser matrix */
+#add-part-scanner-container,#scanModeBarcodePane>.relative,#scanModePartPane>.relative{border-radius:16px!important;padding:6px;background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:var(--pc-glass-blur);backdrop-filter:var(--pc-glass-blur);box-shadow:0 18px 50px -12px rgba(0,0,0,.6),0 0 42px -6px rgba(var(--pc-neon),.28),inset 0 1px 0 rgba(255,255,255,.14)!important}
+#qr-reader,#add-part-qr-reader{border:0!important;border-radius:11px;overflow:hidden;background:#050810}
+#ocr-video{inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);border-radius:11px}
+.scan-frame{position:absolute;inset:6px;pointer-events:none;z-index:5;border-radius:11px;overflow:hidden}
+.scan-frame::before{background-image:linear-gradient(rgba(var(--pc-neon),.07) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--pc-neon),.07) 1px,transparent 1px);background-size:16px 16px;box-shadow:0 0 0 100vmax rgba(5,8,18,.38),inset 0 0 28px rgba(var(--pc-neon),.12)}
+.scan-frame::after{content:"";position:absolute;left:calc(var(--fx) + 2%);right:calc(var(--fx) + 2%);top:var(--ft);height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(var(--pc-neon),.95) 20%,#fff 50%,rgba(var(--pc-neon),.95) 80%,transparent);box-shadow:0 0 10px 2px rgba(var(--pc-neon),.65),0 0 28px 8px rgba(var(--pc-neon),.28);animation:pc-laser 2.8s ease-in-out infinite;will-change:top}
+.sf-corner{position:absolute;width:28px;height:28px;border:2.5px solid rgba(var(--pc-neon),.95);filter:drop-shadow(0 0 6px rgba(var(--pc-neon),.7)) drop-shadow(0 0 14px rgba(var(--pc-neon),.35))}
+.sf-tl{top:var(--ft);left:var(--fx);border-right:0;border-bottom:0;border-top-left-radius:18px}
+.sf-tr{top:var(--ft);right:var(--fx);border-left:0;border-bottom:0;border-top-right-radius:18px}
+.sf-bl{bottom:var(--fb);left:var(--fx);border-right:0;border-top:0;border-bottom-left-radius:18px}
+.sf-br{bottom:var(--fb);right:var(--fx);border-left:0;border-top:0;border-bottom-right-radius:18px}
+#add-part-scanner-container .sf-corner{width:22px;height:22px}
+.scan-frame .sf-line{left:50%;right:auto;top:calc((100% + var(--ft) - var(--fb)) / 2);width:26px;height:26px;transform:translate(-50%,-50%);background:linear-gradient(rgba(var(--pc-neon),.8),rgba(var(--pc-neon),.8)) center/100% 1px no-repeat,linear-gradient(rgba(var(--pc-neon),.8),rgba(var(--pc-neon),.8)) center/1px 100% no-repeat;animation:pc-reticle 2.4s ease-in-out infinite}
+@keyframes pc-laser{0%{top:var(--ft);opacity:0}10%,90%{opacity:1}50%{top:calc(100% - var(--fb) - 2px);opacity:1}100%{top:var(--ft);opacity:0}}
+@keyframes pc-reticle{0%,100%{opacity:.35;transform:translate(-50%,-50%) scale(.9)}50%{opacity:.9;transform:translate(-50%,-50%) scale(1.05)}}
+@media (prefers-reduced-motion:reduce){.scan-frame::after,.scan-frame .sf-line{animation:none}.scan-frame::after{top:calc((100% + var(--ft) - var(--fb)) / 2)}}
