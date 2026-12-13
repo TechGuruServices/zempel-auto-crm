@@ -697,3 +697,10 @@ button[class*="p-1.5"]{min-width:44px;min-height:44px;display:inline-flex;align-
   .rockauto-parts-table th:nth-child(5),.rockauto-parts-table td:nth-child(5){width:18%}
   .rockauto-add-btn{min-width:56px;width:100%}
 }
+
+/* Invoice modal fixes (v3.7.19): date inputs never exceed modal;
+   detail preview solid matte like editor. */
+#modalContent .inv-grid,#modalContent .inv-field{min-width:0;max-width:100%}
+#modalContent input.inv-input[type="date"]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}
+#modalContent.inv-modal-opaque,#modalContent:has(.inv-editor),#modalContent:has(.inv-detail){background:linear-gradient(180deg,rgb(24,34,58),rgb(14,21,38))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.light-mode #modalContent.inv-modal-opaque,html.light-mode #modalContent:has(.inv-editor),html.light-mode #modalContent:has(.inv-detail){background:rgb(255,255,255)!important}
