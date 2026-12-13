@@ -1,4 +1,4 @@
-/* PerfLoader v3.7.19 — lazy module loading.
+/* PerfLoader v3.7.21 — lazy module loading.
  * Before: 8 patch modules (~45KB) loaded immediately on DOMContentLoaded and
  * scanner.js (19KB) on every visit, competing with first paint on mobile.
  * Now: view modules load on navigate, scanner.js loads on first scan tap,

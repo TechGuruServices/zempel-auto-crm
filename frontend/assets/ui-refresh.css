@@ -698,7 +698,7 @@ button[class*="p-1.5"]{min-width:44px;min-height:44px;display:inline-flex;align-
   .rockauto-add-btn{min-width:56px;width:100%}
 }
 
-/* Invoice modal fixes (v3.7.19): date inputs never exceed modal;
+/* Invoice modal fixes (v3.7.21): date inputs never exceed modal;
    detail preview solid matte like editor. */
 #modalContent .inv-grid,#modalContent .inv-field{min-width:0;max-width:100%}
 #modalContent input.inv-input[type="date"]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}
