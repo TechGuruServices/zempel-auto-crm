@@ -1,11 +1,11 @@
 /**
- * PartsCommand CRM — Service Worker v3.7.9
+ * PartsCommand CRM — Service Worker v3.7.13
  * Offline-first. API calls are network-only; app shell + core JS are
  * network-first (see NETWORK_FIRST_PATHS) so deploys are picked up
  * immediately instead of lagging a version behind.
  */
 
-const CACHE_NAME = 'partscommand-v3.7.12'; // bumped 2026-10-20: v3.7.9 unified scanner + change-password wiring (auth/perf-loader/scanner modules now network-first). v3.7.8 is reserved for the scanner qrbox-clamp fix on branch fix/scanner-qrbox-crash — do NOT reuse.
+const CACHE_NAME = 'partscommand-v3.7.13'; // bumped 2026-10-20: v3.7.9 unified scanner + change-password wiring (auth/perf-loader/scanner modules now network-first). v3.7.8 is reserved for the scanner qrbox-clamp fix on branch fix/scanner-qrbox-crash — do NOT reuse.
 const API_ORIGIN = 'https://parts-command-api.techguruofficial.workers.dev';
 
 const PRECACHE_CORE = [
@@ -15,9 +15,9 @@ const PRECACHE_CORE = [
   '/assets/jspdf.umd.min.js',
   '/assets/jspdf.plugin.autotable.min.js',
   '/assets/html5-qrcode.min.js',
-  '/assets/styles.css',
-  '/assets/ui-refresh.css',
-  '/assets/ui-refresh.js',
+  '/assets/styles.css?v=3.7.13',
+  '/assets/ui-refresh.css?v=3.7.13',
+  '/assets/ui-refresh.js?v=3.7.13',
   '/assets/fonts/inter-var.woff2',
   '/assets/fonts/jetbrains-mono-var.woff2',
 ];
@@ -60,7 +60,7 @@ self.addEventListener('install', (event) => {
       // Seed an offline fallback copy of the network-first files, but never
       // let this block install (network-first will overwrite them anyway).
       await Promise.allSettled(
-        NETWORK_FIRST_PATHS.map(path => cache.add(path).catch(() => {}))
+        NETWORK_FIRST_PATHS.map(path => cache.add(['/assets/ui-refresh.css','/assets/ui-refresh.js','/invoices.js','/invoice-logo.js'].includes(path) ? path + '?v=3.7.13' : path).catch(() => {}))
       );
     }).then(() => self.skipWaiting())
   );

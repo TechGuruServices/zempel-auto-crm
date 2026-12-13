@@ -271,7 +271,7 @@ html.light-mode .glass-card tbody td{border-bottom-color:rgba(15,23,42,.06)}
 .glass-card tbody tr:last-child td{border-bottom:0}
 .table-row:hover{background:rgba(59,130,246,.09)}
 td,th{font-variant-numeric:tabular-nums}
-.glass-card tbody tr td button{min-width:40px;min-height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center}
+.glass-card tbody tr td button{min-width:44px;min-height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center}
 .glass-card tbody tr td button:active{transform:scale(.9)}
 @media (pointer:coarse){button.p-1\.5,button.p-2{min-width:44px;min-height:44px}}
 
@@ -629,3 +629,31 @@ html.light-mode .inv-blank-option-print{color:#1d4ed8}
   .inv-actions{gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
   .inv-action-btn{min-height:48px;padding:10px 8px;font-size:14px;border-radius:12px}
 }
+
+/* ---------- Invoice editor hardening (v3.7.13) ----------
+   Scoped, high-specificity layout guarantees so no other stylesheet
+   (or a stale cached copy) can stagger the fields inline again. */
+#modalContent .inv-editor,#modalContent .inv-form{display:flex;flex-direction:column;min-height:0;max-width:100%;box-sizing:border-box}
+#modalContent .inv-editor-head{display:flex;align-items:flex-start;justify-content:space-between}
+#modalContent .inv-close-btn{margin-left:auto;flex:0 0 auto}
+#modalContent .inv-form-scroll{box-sizing:border-box;max-width:100%}
+#modalContent .inv-grid{display:grid;grid-template-columns:minmax(0,1fr)}
+#modalContent .inv-field{display:flex;flex-direction:column;min-width:0;max-width:100%}
+#modalContent .inv-label{display:block}
+#modalContent .inv-input{width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+#modalContent select.inv-input,#modalContent input.inv-input[type="date"]{min-height:52px;padding-right:36px;text-overflow:ellipsis}
+#modalContent .inv-row-card,#modalContent .inv-totals{box-sizing:border-box;max-width:100%}
+#modalContent .inv-row-grid{display:grid;min-width:0}
+@media (min-width:640px){
+  #modalContent .inv-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #modalContent .inv-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:860px){
+  #modalContent .inv-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* Audit fixes (v3.7.13): minimum 44px tap targets */
+.seg-btn{min-height:44px}
+.toggle-track{min-height:44px}
+.toggle-thumb{top:8px}
+button[onclick*="quickStockAdjust"]{min-width:44px;min-height:44px}
