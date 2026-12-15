@@ -1,4 +1,4 @@
-/* RockAutoUI v3.7.23 — renderers for the RockAuto catalog flow.
+/* RockAutoUI v3.7.24 — renderers for the RockAuto catalog flow.
  * v3.7.17: residue seen live cleaned too — part_number "Unknown"
  * (rendered as Number "Unknown" + "#Unknown" under the name) becomes blank,
  * "- Intentionally blank" and dangling "(/Each" scraper fragments and

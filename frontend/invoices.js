@@ -82,7 +82,7 @@ function _invFmtDate(e) {
     return e;
   }
 }
-/* ---- Payment method (v3.7.23) ----
+/* ---- Payment method (v3.7.24) ----
    Stored as invoice.paymentMethod (string) + invoice.paidAt (ISO).
    Backend stores invoices as passthrough JSONB, so the field syncs
    without a schema change. Empty string = not recorded. */
@@ -969,7 +969,7 @@ function _invFitText(e, t, n, i, o) {
     ((i -= 0.5), e.setFontSize(i));
   return i;
 }
-/* ---- Filled invoice print (v3.7.23): roomy itemized US Letter layout.
+/* ---- Filled invoice print (v3.7.24): roomy itemized US Letter layout.
    Blank handwriting styles keep their original geometry below. ---- */
 function _invBuildFilledPDFDoc(e) {
   const t = INV_PDF;
