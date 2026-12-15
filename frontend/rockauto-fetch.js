@@ -1,4 +1,4 @@
-/* RockAutoFetch v3.7.21 — client for /v1/rockauto/* on the API worker.
+/* RockAutoFetch v3.7.23 — client for /v1/rockauto/* on the API worker.
  * Contract (backend/worker.js): public catalog proxy, origin-restricted,
  * no login required; we still send the app JWT when present so the worker
  * can rate-limit per user later. Upstream Python catalog service when

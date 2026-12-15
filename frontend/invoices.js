@@ -82,6 +82,143 @@ function _invFmtDate(e) {
     return e;
   }
 }
+/* ---- Payment method (v3.7.23) ----
+   Stored as invoice.paymentMethod (string) + invoice.paidAt (ISO).
+   Backend stores invoices as passthrough JSONB, so the field syncs
+   without a schema change. Empty string = not recorded. */
+const INV_PAYMENT_GROUPS = [
+  { label: "Cash", options: ["Cash"] },
+  { label: "Cards", options: ["Visa", "Mastercard", "American Express", "Discover"] },
+  { label: "Apps & other", options: ["Cash App", "Venmo", "PayPal", "Zelle", "Check", "Other"] },
+];
+const INV_PAYMENT_METHODS = INV_PAYMENT_GROUPS.flatMap((g) => g.options);
+function _invPaymentLabel(e) {
+  const m = e && typeof e === "object" ? e.paymentMethod : e;
+  return INV_PAYMENT_METHODS.includes(m) ? m : "";
+}
+function _invPaymentOptionsHtml(selected) {
+  return (
+    `<option value="">Select payment method…</option>` +
+    INV_PAYMENT_GROUPS.map(
+      (g) =>
+        `<optgroup label="${g.label}">` +
+        g.options
+          .map(
+            (m) =>
+              `<option value="${m}" ${selected === m ? "selected" : ""}>${m}</option>`,
+          )
+          .join("") +
+        `</optgroup>`,
+    ).join("")
+  );
+}
+let _invPayPicker = null;
+function _invOpenPaymentPicker(opts) {
+  _invClosePaymentPicker(true);
+  _invPayPicker = opts || {};
+  const wrap = document.createElement("div");
+  wrap.id = "invPayOverlay";
+  wrap.className = "inv-blank-overlay inv-pay-overlay";
+  wrap.innerHTML = `
+    <div class="inv-blank-sheet inv-pay-sheet" role="dialog" aria-modal="true" aria-labelledby="invPayTitle">
+      <div class="inv-blank-head">
+        <div>
+          <h3 id="invPayTitle" class="inv-blank-title">${_invEsc(_invPayPicker.title || "How was this paid?")}</h3>
+          <p class="inv-blank-sub">${_invEsc(_invPayPicker.sub || "Pick the payment method to close out this invoice as Paid.")}</p>
+        </div>
+        <button type="button" class="inv-close-btn" aria-label="Cancel" onclick="_invCancelPaymentPicker()"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="inv-field">
+        <label class="inv-label" for="inv_pay_method">Payment method</label>
+        <select id="inv_pay_method" class="glass-input inv-input inv-pay-select">${_invPaymentOptionsHtml(_invPayPicker.initial || "")}</select>
+        <p class="inv-hint" id="invPayHint">Cash, card, Cash App, Venmo, PayPal, Zelle, check or other.</p>
+      </div>
+      <div class="inv-pay-actions">
+        <button type="button" class="glass-input inv-action-btn inv-pay-cancel" onclick="_invCancelPaymentPicker()">Cancel</button>
+        <button type="button" class="btn-primary inv-action-btn inv-pay-confirm" onclick="_invConfirmPaymentPicker()"><i class="ph-bold ph-check-circle"></i> ${_invEsc(_invPayPicker.confirmLabel || "Mark paid")}</button>
+      </div>
+    </div>`;
+  wrap.addEventListener("click", (ev) => {
+    if (ev.target === wrap) _invCancelPaymentPicker();
+  });
+  document.body.appendChild(wrap);
+  const sel = document.getElementById("inv_pay_method");
+  if (sel) sel.focus();
+}
+function _invClosePaymentPicker(silent) {
+  const el = document.getElementById("invPayOverlay");
+  if (el) el.remove();
+  if (!silent) _invPayPicker = null;
+}
+function _invCancelPaymentPicker() {
+  const cb = _invPayPicker && _invPayPicker.onCancel;
+  _invClosePaymentPicker();
+  if (cb) cb();
+}
+function _invConfirmPaymentPicker() {
+  const sel = document.getElementById("inv_pay_method");
+  const method = sel ? sel.value : "";
+  if (!INV_PAYMENT_METHODS.includes(method)) {
+    const hint = document.getElementById("invPayHint");
+    if (hint) {
+      hint.textContent = "Choose a payment method first — Cash, a card, or an app like Cash App, Venmo, PayPal or Zelle.";
+      hint.classList.add("inv-pay-hint-error");
+    }
+    if (sel) sel.focus();
+    return;
+  }
+  const cb = _invPayPicker && _invPayPicker.onConfirm;
+  _invClosePaymentPicker();
+  if (cb) cb(method);
+}
+/* Close-out used by list, detail and dashboard-style quick actions. */
+function markInvoicePaid(id) {
+  const db = getDB();
+  const inv = (db.invoices || []).find((e) => e.id === id);
+  if (!inv) return;
+  const alreadyPaid = inv.status === "paid";
+  _invOpenPaymentPicker({
+    title: alreadyPaid
+      ? inv.paymentMethod
+        ? "Change payment method"
+        : "Add payment method"
+      : "Close out " + (inv.number || "invoice"),
+    sub: alreadyPaid
+      ? "Record how " + (inv.number || "this invoice") + " was paid."
+      : "Pick how " + (inv.number || "this invoice") + " was paid to mark it Paid.",
+    initial: _invPaymentLabel(inv),
+    confirmLabel: alreadyPaid ? "Save payment method" : "Mark paid",
+    onConfirm: (method) => {
+      const n = getDB();
+      const i = n.invoices.find((e) => e.id === id);
+      if (!i) return;
+      const wasPaid = i.status === "paid";
+      i.status = "paid";
+      i.paymentMethod = method;
+      if (!wasPaid || !i.paidAt) i.paidAt = new Date().toISOString();
+      i.updatedAt = new Date().toISOString();
+      n.auditLogs = n.auditLogs || [];
+      n.auditLogs.unshift({
+        id: "LOG" + Date.now(),
+        timestamp: new Date().toISOString(),
+        action: wasPaid ? "INVOICE_PAYMENT_METHOD" : "INVOICE_STATUS_CHANGED",
+        detail: wasPaid
+          ? `${i.number} payment method set to ${method}`
+          : `${i.number} marked paid via ${method}`,
+        user: "Admin",
+      });
+      saveDB(n);
+      showToast(`${i.number} paid via ${method}`, "success");
+      if (typeof currentView !== "undefined" && currentView === "dashboard") {
+        renderView();
+      } else {
+        if (typeof currentView !== "undefined" && currentView === "invoices")
+          renderView();
+        openInvoiceDetail(id);
+      }
+    },
+  });
+}
 function sanitizeInvoices(e) {
   e.invoices
     ? e.invoices.forEach((e) => {
@@ -89,6 +226,7 @@ function sanitizeInvoices(e) {
           (e.laborRate = Number(e.laborRate) || 0),
           (e.discount = Number(e.discount) || 0),
           (e.taxRate = Number(e.taxRate) || 0),
+          (e.paymentMethod = _invPaymentLabel(e)),
           Array.isArray(e.laborItems)
             ? e.laborItems.forEach((e) => {
                 ((e.description = e.description || ""),
@@ -146,7 +284,7 @@ function renderInvoices(e) {
           .reverse()
           .map((e) => {
             const { total: t } = _invTotals(e);
-            return `\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName) || "Unnamed customer"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n            </div>\n          `;
+            return `\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName) || "Unnamed customer"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n              ${"paid" === e.status ? `<p class="text-xs mt-2 ${e.paymentMethod ? "text-green-400" : "text-slate-500"}"><i class="ph-bold ph-check-circle"></i> Paid${e.paymentMethod ? " via " + _invEsc(e.paymentMethod) : " · payment method not recorded"}</p>` : "void" !== e.status ? `<div class="flex justify-end mt-3"><button type="button" class="btn-primary inv-mark-paid-btn" onclick="event.stopPropagation();markInvoicePaid('${escId(e.id)}')"><i class="ph-bold ph-check-circle"></i> Mark paid</button></div>` : ""}\n            </div>\n          `;
           })
           .join("")
   }\n      </div>\n    </div>\n  `;
@@ -171,9 +309,47 @@ function openInvoiceDetail(e) {
     c = document.getElementById("modalContent");
   (r.classList.remove("hidden"),
     c.classList.add("inv-modal-opaque"),
-    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        ${s > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Sales Tax (${t.taxRate}%)</span><span class="text-sm text-white">$${s.toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n      </div>\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select onchange="updateInvoiceStatus('${escId(t.id)}', this.value)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
+    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        ${s > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Sales Tax (${t.taxRate}%)</span><span class="text-sm text-white">$${s.toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n        ${"paid" === t.status ? `<div class="flex justify-between items-center gap-3 pt-1"><span class="text-sm text-slate-400">Payment method</span><span class="flex items-center gap-2"><strong class="text-sm ${t.paymentMethod ? "text-green-400" : "text-slate-500"}">${t.paymentMethod ? _invEsc(t.paymentMethod) : "Not recorded"}</strong><button type="button" class="glass-input inv-pay-change-btn" onclick="markInvoicePaid('${escId(t.id)}')">${t.paymentMethod ? "Change" : "Add"}</button></span></div>` : ""}\n      </div>\n\n      ${"paid" !== t.status && "void" !== t.status ? `<button onclick="markInvoicePaid('${escId(t.id)}')" class="btn-primary w-full py-3 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2"><i class="ph-bold ph-check-circle"></i> Mark paid — close out</button>` : ""}\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select aria-label="Invoice status" onchange="updateInvoiceStatus('${escId(t.id)}', this.value, this)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
 }
-function updateInvoiceStatus(e, t) {
+function updateInvoiceStatus(e, t, el) {
+  const n0 = getDB(),
+    i0 = n0.invoices.find((x) => x.id === e);
+  if (!i0) return;
+  if ("paid" === t && "paid" !== i0.status) {
+    const prev = i0.status || "draft";
+    _invOpenPaymentPicker({
+      title: "Close out " + (i0.number || "invoice"),
+      sub: "Pick how " + (i0.number || "this invoice") + " was paid to mark it Paid.",
+      initial: _invPaymentLabel(i0),
+      confirmLabel: "Mark paid",
+      onCancel: () => {
+        if (el) el.value = prev;
+      },
+      onConfirm: (method) => {
+        const n = getDB(),
+          i = n.invoices.find((x) => x.id === e);
+        if (!i) return;
+        i.status = "paid";
+        i.paymentMethod = method;
+        if (!i.paidAt) i.paidAt = new Date().toISOString();
+        i.updatedAt = new Date().toISOString();
+        n.auditLogs = n.auditLogs || [];
+        n.auditLogs.unshift({
+          id: "LOG" + Date.now(),
+          timestamp: new Date().toISOString(),
+          action: "INVOICE_STATUS_CHANGED",
+          detail: `${i.number} marked paid via ${method}`,
+          user: "Admin",
+        });
+        saveDB(n);
+        showToast(`${i.number} paid via ${method}`, "success");
+        if (typeof currentView !== "undefined" && currentView === "invoices")
+          renderView();
+        openInvoiceDetail(e);
+      },
+    });
+    return;
+  }
   const n = getDB(),
     i = n.invoices.find((t) => t.id === e);
   i &&
@@ -237,6 +413,7 @@ function openInvoiceEditor(e) {
         .toISOString()
         .split("T")[0],
       status: "draft",
+      paymentMethod: "",
       lineItems: [{ description: "", partNumber: "", qty: 1, unitPrice: "" }],
       laborItems: [
         { description: "", hours: "", rate: n.defaultLaborRate || 95 },
@@ -294,10 +471,17 @@ function openInvoiceEditor(e) {
           <div class="inv-grid inv-grid-3">
             ${_invField(
               "Status",
-              `<select id="inv_status" class="glass-input inv-input">${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${o.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}</select>`,
+              `<select id="inv_status" onchange="_invEditorStatusChanged(this)" class="glass-input inv-input">${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${o.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}</select>`,
             )}
             ${_invField("Invoice date", `<input id="inv_invoiceDate" type="date" value="${_invEsc(o.invoiceDate || "")}" class="glass-input inv-input">`)}
             ${_invField("Due date", `<input id="inv_dueDate" type="date" value="${_invEsc(o.dueDate || "")}" class="glass-input inv-input">`)}
+          </div>
+          <div class="inv-pay-field-wrap${o.status === "paid" ? " is-paid" : ""}" id="invPayFieldWrap">
+            ${_invField(
+              "Payment method",
+              `<select id="inv_paymentMethod" class="glass-input inv-input">${_invPaymentOptionsHtml(_invPaymentLabel(o))}</select>`,
+              "How they paid — Cash, Visa, Mastercard, Amex, Discover, Cash App, Venmo, PayPal, Zelle, check or other. Needed to close out as Paid; optional for drafts.",
+            )}
           </div>
 
           <section class="inv-section" aria-labelledby="invPartsHeading">
@@ -352,7 +536,38 @@ function openInvoiceEditor(e) {
       </form>
     </div>
   `;
+  _invEditorPrevStatus = o.status || "draft";
   _invUpdateTotals();
+}
+let _invEditorPrevStatus = "draft";
+function _invEditorStatusChanged(sel) {
+  const wrap = document.getElementById("invPayFieldWrap");
+  if (wrap) wrap.classList.toggle("is-paid", sel.value === "paid");
+  if (sel.value !== "paid") {
+    _invEditorPrevStatus = sel.value;
+    return;
+  }
+  const pay = document.getElementById("inv_paymentMethod");
+  if (pay && INV_PAYMENT_METHODS.includes(pay.value)) {
+    _invEditorPrevStatus = "paid";
+    return;
+  }
+  const prev = _invEditorPrevStatus || "draft";
+  _invOpenPaymentPicker({
+    title: "How was this paid?",
+    sub: "Pick the payment method to close out this invoice as Paid.",
+    initial: pay ? pay.value : "",
+    confirmLabel: "Use this payment method",
+    onCancel: () => {
+      sel.value = prev;
+      if (wrap) wrap.classList.toggle("is-paid", prev === "paid");
+    },
+    onConfirm: (method) => {
+      if (pay) pay.value = method;
+      _invEditorPrevStatus = "paid";
+      if (wrap) wrap.classList.add("is-paid");
+    },
+  });
 }
 function _invLineRowHtml(e) {
   e = e || { description: "", partNumber: "", qty: 1, unitPrice: "" };
@@ -532,6 +747,26 @@ function _invFillFromCustomer(e) {
 }
 function saveInvoiceForm(e, t, mode) {
   if (e && e.preventDefault) e.preventDefault();
+  const _statusEl = document.getElementById("inv_status");
+  const _payEl = document.getElementById("inv_paymentMethod");
+  if (
+    mode !== "draft" &&
+    _statusEl &&
+    _statusEl.value === "paid" &&
+    (!_payEl || !INV_PAYMENT_METHODS.includes(_payEl.value))
+  ) {
+    _invOpenPaymentPicker({
+      title: "How was this paid?",
+      sub: "Pick the payment method to close out this invoice as Paid.",
+      initial: _payEl ? _payEl.value : "",
+      confirmLabel: "Mark paid & save",
+      onConfirm: (method) => {
+        if (_payEl) _payEl.value = method;
+        saveInvoiceForm(null, t, mode);
+      },
+    });
+    return null;
+  }
   const n = getDB(),
     settings = getAppSettings(),
     { parts, labor } = _invReadFormLines(),
@@ -565,6 +800,7 @@ function saveInvoiceForm(e, t, mode) {
       // Saving is never blocked by missing information. "Save draft"
       // parks it as a draft; "Save invoice" keeps the chosen status.
       status: mode === "draft" ? "draft" : val("inv_status") || "draft",
+      paymentMethod: _invPaymentLabel(val("inv_paymentMethod")),
       invoiceDate,
       dueDate,
       lineItems: i,
@@ -583,6 +819,10 @@ function saveInvoiceForm(e, t, mode) {
     const idx = n.invoices.findIndex((e) => e.id === t);
     if (idx >= 0) {
       n.invoices[idx] = Object.assign({}, n.invoices[idx], l, {
+        paidAt:
+          "paid" === l.status
+            ? n.invoices[idx].paidAt || new Date().toISOString()
+            : n.invoices[idx].paidAt || null,
         updatedAt: new Date().toISOString(),
       });
       saved = n.invoices[idx];
@@ -597,6 +837,7 @@ function saveInvoiceForm(e, t, mode) {
   }
   if (!saved) {
     saved = Object.assign({}, l, {
+      paidAt: "paid" === l.status ? new Date().toISOString() : null,
       id: _invGenId(),
       number: _invNextNumber(n),
       createdAt: new Date().toISOString(),
@@ -650,6 +891,7 @@ function createInvoiceFromSale(e) {
         .toISOString()
         .split("T")[0],
       status: "Completed" === n.status ? "paid" : "draft",
+      paymentMethod: _invPaymentLabel(n.paymentMethod || ""),
       lineItems: (n.lineItems || []).map((e) => ({
         description: e.name,
         partNumber: e.partNumber,
@@ -692,7 +934,10 @@ let _invPendingPrefill = null;
           e.customerCityStateZip || ""),
         (document.getElementById("inv_vehicleInfo").value =
           e.vehicleInfo || ""),
-        (document.getElementById("inv_status").value = e.status || "draft"));
+        (document.getElementById("inv_status").value = e.status || "draft"),
+        (document.getElementById("inv_paymentMethod").value =
+          e.paymentMethod || ""),
+        (_invEditorPrevStatus = e.status || "draft"));
       document.getElementById("invLaborItems").innerHTML = (
         e.laborItems && e.laborItems.length ? e.laborItems : [null]
       )
@@ -724,8 +969,355 @@ function _invFitText(e, t, n, i, o) {
     ((i -= 0.5), e.setFontSize(i));
   return i;
 }
+/* ---- Filled invoice print (v3.7.23): roomy itemized US Letter layout.
+   Blank handwriting styles keep their original geometry below. ---- */
+function _invBuildFilledPDFDoc(e) {
+  const t = INV_PDF;
+  const totals = _invTotals(e);
+  const settings = getAppSettings() || {};
+  const doc = new (0, window.jspdf.jsPDF)({ unit: "mm", format: "letter" });
+  const PW = doc.internal.pageSize.getWidth();
+  const PH = doc.internal.pageSize.getHeight();
+  const X = 14;
+  const W = PW - X * 2;
+  const R = X + W;
+  const FOOT = PH - 16;
+  const bizName = settings.bizName || "Zempel Auto";
+  const status = String(e.status || "draft").toLowerCase();
+  const paid = status === "paid";
+  const method = _invPaymentLabel(e);
+  const money = (v) => "$" + _invMoney(v);
+  let y = 10;
+
+  const setFont = (style, size, color) => {
+    doc.setFont("helvetica", style);
+    doc.setFontSize(size);
+    doc.setTextColor(...(color || t.ink));
+  };
+  const contHeader = () => {
+    setFont("bold", 9.5, t.muted);
+    doc.text(
+      bizName + "  ·  " + (e.number || "Invoice") + "  (continued)",
+      X,
+      11,
+    );
+    doc.setDrawColor(...t.accent);
+    doc.setLineWidth(0.5);
+    doc.line(X, 13.5, R, 13.5);
+  };
+  const newPage = () => {
+    doc.addPage();
+    contHeader();
+    y = 19;
+  };
+  const ensure = (h) => {
+    if (y + h > FOOT) newPage();
+  };
+
+  /* Header band */
+  doc.setFillColor(...t.black);
+  doc.rect(X, y, W, 23, "F");
+  doc.setFillColor(...t.accent);
+  doc.rect(X, y + 23, W, 1.8, "F");
+  let drewLogo = false;
+  const logo = window.ZEMPEL_LOGO_PNG;
+  if (logo) {
+    try {
+      const lh = 17;
+      doc.addImage(logo.data, "PNG", X + 5, y + 3, (lh * logo.w) / logo.h, lh);
+      drewLogo = true;
+    } catch (err) {
+      console.warn("Invoice logo failed:", err);
+    }
+  }
+  if (!drewLogo) {
+    setFont("bold", 20, [255, 255, 255]);
+    doc.text(bizName.toUpperCase(), X + 5, y + 12);
+    setFont("normal", 9.5, [205, 210, 214]);
+    doc.text(
+      [settings.bizPhone, settings.bizEmail, settings.bizWebsite]
+        .filter(Boolean)
+        .join("   |   "),
+      X + 5,
+      y + 19,
+    );
+  }
+  setFont("bold", 26, [255, 255, 255]);
+  doc.text("INVOICE", R - 5, y + 12, { align: "right" });
+  setFont("normal", 10, [205, 210, 214]);
+  doc.text(
+    [e.number || "", _invFmtDate(e.invoiceDate)].filter(Boolean).join("   ·   "),
+    R - 5,
+    y + 19.5,
+    { align: "right" },
+  );
+  y += 29;
+
+  /* Bill to / vehicle / summary columns */
+  const colW = [62, 62, W - 124];
+  const colX = [X, X + colW[0] + 4, X + colW[0] + colW[1] + 8];
+  const label = (txt, cx) => {
+    setFont("bold", 9, t.accent);
+    doc.text(txt.toUpperCase(), cx, y);
+  };
+  const lines = (arr, cx, w, size, boldFirst) => {
+    let ly = y + 6;
+    arr.filter(Boolean).forEach((ln, idx) => {
+      setFont(boldFirst && idx === 0 ? "bold" : "normal", size || 10);
+      doc.splitTextToSize(String(ln), w - 4).forEach((part) => {
+        doc.text(part, cx, ly);
+        ly += 4.7;
+      });
+    });
+    return ly;
+  };
+  label("Bill to", colX[0]);
+  label("Vehicle", colX[1]);
+  label(paid ? "Total paid" : "Amount due", colX[2]);
+  let addr = e.customerAddress || "";
+  let csz = e.customerCityStateZip || "";
+  if (!csz && addr) {
+    const sp = _invSplitAddress(addr);
+    addr = sp[0];
+    csz = sp[1];
+  }
+  const y1 = lines(
+    [e.customerName || "Unnamed customer", addr, csz, e.customerPhone, e.customerEmail],
+    colX[0],
+    colW[0],
+    10,
+    true,
+  );
+  const y2 = lines(
+    [e.vehicleInfo || "—", e.poNumber ? "Ref: " + e.poNumber : ""],
+    colX[1],
+    colW[1],
+    10,
+    false,
+  );
+  setFont("bold", 20);
+  _invFitText(doc, money(totals.total), colW[2] - 2, 20, 12);
+  doc.text(money(totals.total), colX[2], y + 11);
+  setFont("normal", 9.5, t.muted);
+  doc.text(
+    paid
+      ? method
+        ? "Paid via " + method
+        : "Paid"
+      : "Due " + _invFmtDate(e.dueDate),
+    colX[2],
+    y + 17,
+  );
+  y = Math.max(y1, y2, y + 20) + 2;
+  doc.setDrawColor(...t.grid);
+  doc.setLineWidth(0.3);
+  doc.line(X, y, R, y);
+  y += 6;
+
+  const sectionTitle = (txt) => {
+    ensure(16);
+    setFont("bold", 12);
+    doc.text(txt, X, y);
+    y += 3;
+  };
+  const table = (head, body, colStyles) => {
+    doc.autoTable({
+      startY: y,
+      margin: { left: X, right: X, top: 18, bottom: 18 },
+      tableWidth: W,
+      head: [head],
+      body,
+      theme: "grid",
+      styles: {
+        font: "helvetica",
+        fontSize: 9.5,
+        textColor: t.ink,
+        lineColor: t.grid,
+        lineWidth: 0.2,
+        cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 },
+        minCellHeight: 6.8,
+        valign: "middle",
+        overflow: "linebreak",
+      },
+      headStyles: {
+        fillColor: t.accent,
+        textColor: [255, 255, 255],
+        fontStyle: "bold",
+        fontSize: 9.5,
+        halign: "center",
+        minCellHeight: 7.4,
+      },
+      columnStyles: colStyles,
+      didParseCell: (data) => {
+        if (data.section === "body")
+          data.cell.styles.fillColor =
+            data.row.index % 2 ? t.zebra : [255, 255, 255];
+      },
+      didDrawPage: (data) => {
+        if (data.pageNumber > 1) contHeader();
+      },
+    });
+    y = doc.lastAutoTable.finalY + 5;
+  };
+
+  /* Parts — itemized */
+  sectionTitle("Parts");
+  const partRows = (e.lineItems || [])
+    .filter((i) => i && (i.description || i.partNumber || Number(i.qty)))
+    .map((i) => {
+      const qty = Number(i.qty) || 0;
+      const unit = Number(i.unitPrice) || 0;
+      return [
+        i.description || "Part",
+        i.partNumber || "—",
+        _invNum(qty),
+        money(unit),
+        money(qty * unit),
+      ];
+    });
+  table(
+    ["Part description", "Part #", "Qty", "Unit price", "Line total"],
+    partRows.length ? partRows : [["No parts on this invoice", "—", "—", "—", "—"]],
+    {
+      0: { cellWidth: 76 },
+      1: { cellWidth: 34 },
+      2: { cellWidth: 16, halign: "center" },
+      3: { cellWidth: 30, halign: "right" },
+      4: { cellWidth: W - 156, halign: "right" },
+    },
+  );
+
+  /* Labor — itemized */
+  sectionTitle("Labor");
+  const laborRows = _invLaborItems(e)
+    .filter((i) => i && (i.description || Number(i.hours)))
+    .map((i) => {
+      const hrs = Number(i.hours) || 0;
+      const rate = Number(i.rate) || 0;
+      return [i.description || "Labor", _invNum(hrs), money(rate), money(hrs * rate)];
+    });
+  table(
+    ["Labor description", "Hours", "Rate / hr", "Line total"],
+    laborRows.length ? laborRows : [["No labor on this invoice", "—", "—", "—"]],
+    {
+      0: { cellWidth: 96 },
+      1: { cellWidth: 20, halign: "center" },
+      2: { cellWidth: 34, halign: "right" },
+      3: { cellWidth: W - 150, halign: "right" },
+    },
+  );
+
+  /* Totals */
+  const discount = Number(e.discount) || 0;
+  const totalRows = [
+    ["Parts subtotal", money(totals.subtotal), false],
+    ["Labor subtotal", money(totals.laborTotal), false],
+    ["Subtotal", money(totals.preTax), false],
+  ];
+  if (discount > 0) totalRows.push(["Discount", "-" + money(discount), false]);
+  totalRows.push([
+    "Sales tax" + (e.taxRate ? " (" + _invNum(e.taxRate) + "%)" : ""),
+    money(totals.tax),
+    false,
+  ]);
+  totalRows.push([paid ? "TOTAL PAID" : "TOTAL DUE", money(totals.total), true]);
+  const rowH = 6.6;
+  ensure(totalRows.length * rowH + 26);
+  const tx = R - 78;
+  totalRows.forEach(([name, val, strong]) => {
+    if (strong) {
+      doc.setFillColor(...t.black);
+      doc.rect(tx, y, 78, rowH + 1.5, "F");
+      setFont("bold", 11, [255, 255, 255]);
+    } else {
+      doc.setFillColor(...t.tint);
+      doc.setDrawColor(...t.grid);
+      doc.setLineWidth(0.2);
+      doc.rect(tx, y, 78, rowH, "FD");
+      setFont("normal", 10);
+    }
+    doc.text(name, tx + 3, y + rowH / 2 + 1.6);
+    doc.text(val, R - 3, y + rowH / 2 + 1.6, { align: "right" });
+    y += strong ? rowH + 1.5 : rowH;
+  });
+  y += 6;
+
+  /* Payment — at the end */
+  ensure(24);
+  doc.setFillColor(...(paid ? [226, 242, 233] : t.tint));
+  doc.setDrawColor(...t.accent);
+  doc.setLineWidth(0.4);
+  const payTitle = paid
+    ? method
+      ? "PAID — " + method
+      : "PAID"
+    : "Amount due: " + money(totals.total);
+  const paidDate = e.paidAt
+    ? new Date(e.paidAt).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    : "";
+  const paySub = paid
+    ? (paidDate ? "Paid on " + paidDate + ".  " : "") + "Thank you for your business!"
+    : "Due " +
+      _invFmtDate(e.dueDate) +
+      ".  Payment options: Cash, Visa, Mastercard, American Express, Discover, Cash App, Venmo, PayPal, Zelle, Check.";
+  setFont("normal", 9.5);
+  const subLines = doc.splitTextToSize(paySub, W - 10);
+  const boxH = 12.5 + subLines.length * 5;
+  if (y + boxH > FOOT) newPage();
+  doc.rect(X, y, W, boxH, "FD");
+  setFont("bold", 12.5);
+  doc.text(payTitle, X + 5, y + 8);
+  setFont("normal", 9.5);
+  doc.text(subLines, X + 5, y + 15.5);
+  y += boxH + 6;
+
+  /* Notes + terms, flowing across pages */
+  const flowText = (heading, body) => {
+    if (!body || !String(body).trim()) return;
+    setFont("normal", 9.5);
+    const wrapped = doc.splitTextToSize(String(body).trim(), W);
+    ensure(5.5 + wrapped.length * 5 + 2);
+    setFont("bold", 10.5);
+    doc.text(heading, X, y);
+    y += 5.5;
+    setFont("normal", 9.5);
+    wrapped.forEach((ln) => {
+      if (y > FOOT) newPage();
+      doc.text(ln, X, y);
+      y += 5;
+    });
+    y += 3;
+  };
+  flowText("Notes", e.notes);
+  flowText("Terms", e.terms);
+
+  /* Footer + page numbers on every page */
+  const pages = doc.getNumberOfPages();
+  const foot = [bizName, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
+    .filter(Boolean)
+    .join("   |   ");
+  for (let n = 1; n <= pages; n++) {
+    doc.setPage(n);
+    doc.setFillColor(...t.accent);
+    doc.rect(X, PH - 13, W, 0.6, "F");
+    setFont("normal", 8.5, t.muted);
+    doc.text(foot, PW / 2, PH - 8.5, { align: "center" });
+    doc.text(
+      (e.number ? e.number + "  ·  " : "") + "Page " + n + " of " + pages,
+      PW / 2,
+      PH - 4.8,
+      { align: "center" },
+    );
+  }
+  return doc;
+}
 function _invBuildPDFDoc(e, opts) {
-  const blank = !!(opts && opts.blank),
+  if (!(opts && opts.blank)) return _invBuildFilledPDFDoc(e);
+  const blank = true,
     amt = (v) => (blank ? "" : "$" + _invMoney(v)),
     t = INV_PDF,
     { subtotal: n, laborTotal: i, preTax: o, tax: s, total: a } = _invTotals(e),
@@ -1003,9 +1595,11 @@ function _invBuildPDFDoc(e, opts) {
     A + V > u - 15 && (r.addPage(), (A = 16)),
     r.setTextColor(...t.ink),
     r.text(
-      j > 0
-        ? `Payment is due within ${j} days.`
-        : "Payment is due upon receipt.",
+      !blank && "paid" === e.status && _invPaymentLabel(e)
+        ? `Paid via ${_invPaymentLabel(e)}. Thank you!`
+        : j > 0
+          ? `Payment is due within ${j} days.`
+          : "Payment is due upon receipt.",
       12,
       A,
     ),
