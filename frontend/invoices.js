@@ -45,7 +45,7 @@ function _invTotals(e) {
     ),
     i = t + n,
     o = Math.max(0, i - (Number(e.discount) || 0));
-  // Montana has 0% sales tax (v3.7.26): stored taxRate is preserved
+  // Montana has 0% sales tax (v3.7.27): stored taxRate is preserved
   // on old records for compatibility but never added or displayed.
   return { subtotal: t, laborTotal: n, preTax: i, tax: 0, total: o };
 }
@@ -75,16 +75,49 @@ function _invStatusBadge(e) {
   };
   return `<span class="badge ${t[e] || t.draft}">${(e || "draft").charAt(0).toUpperCase() + (e || "draft").slice(1)}</span>`;
 }
-function _invFmtDate(e) {
-  if (!e) return "—";
-  try {
-    return new Date(e + "T00:00:00").toLocaleDateString("en-US");
-  } catch (t) {
-    return e;
+/* Invoice dates (v3.7.27): invoiceDate = date received/issued,
+   dueDate, paidAt = date paid. Stored as local YYYY-MM-DD so the
+   calendar day never shifts across timezones; legacy paidAt ISO
+   timestamps are read as their local calendar day. */
+function _invDateOnly(e) {
+  if (!e) return "";
+  const str = String(e).trim();
+  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m && (str.length === 10 || str[10] === " " )) {
+    const d = new Date(+m[1], +m[2] - 1, +m[3], 12);
+    return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3]
+      ? m[1] + "-" + m[2] + "-" + m[3]
+      : "";
   }
+  const d = new Date(str);
+  if (isNaN(d)) return "";
+  const pad = (v) => String(v).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 }
-/* ---- Payment method (v3.7.26) ----
-   Stored as invoice.paymentMethod (string) + invoice.paidAt (ISO).
+function _invToday() {
+  const d = new Date();
+  const pad = (v) => String(v).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function _invAddDays(dateOnly, days) {
+  const base = _invDateOnly(dateOnly) || _invToday();
+  const parts = base.split("-").map(Number);
+  const d = new Date(parts[0], parts[1] - 1, parts[2], 12);
+  d.setDate(d.getDate() + (Number(days) || 0));
+  const pad = (v) => String(v).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function _invFmtDate(e, long) {
+  const only = _invDateOnly(e);
+  if (!only) return "—";
+  const parts = only.split("-").map(Number);
+  return new Date(parts[0], parts[1] - 1, parts[2], 12).toLocaleDateString(
+    "en-US",
+    long ? { year: "numeric", month: "long", day: "numeric" } : undefined,
+  );
+}
+/* ---- Payment method (v3.7.27) ----
+   Stored as invoice.paymentMethod (string) + invoice.paidAt (YYYY-MM-DD).
    Backend stores invoices as passthrough JSONB, so the field syncs
    without a schema change. Empty string = not recorded. */
 const INV_PAYMENT_GROUPS = [
@@ -134,6 +167,11 @@ function _invOpenPaymentPicker(opts) {
         <select id="inv_pay_method" class="glass-input inv-input inv-pay-select">${_invPaymentOptionsHtml(_invPayPicker.initial || "")}</select>
         <p class="inv-hint" id="invPayHint">Cash, card, Cash App, Venmo, PayPal, Zelle, check or other.</p>
       </div>
+      <div class="inv-field inv-pay-date-field">
+        <label class="inv-label" for="inv_pay_date">Paid date</label>
+        <input id="inv_pay_date" type="date" value="${_invEsc(_invDateOnly(_invPayPicker.initialPaidDate) || _invToday())}" class="glass-input inv-input">
+        <p class="inv-hint">Defaults to today — change it if they paid on another day, or clear it to leave the paid date not recorded.</p>
+      </div>
       <div class="inv-pay-actions">
         <button type="button" class="glass-input inv-action-btn inv-pay-cancel" onclick="_invCancelPaymentPicker()">Cancel</button>
         <button type="button" class="btn-primary inv-action-btn inv-pay-confirm" onclick="_invConfirmPaymentPicker()"><i class="ph-bold ph-check-circle"></i> ${_invEsc(_invPayPicker.confirmLabel || "Mark paid")}</button>
@@ -168,9 +206,11 @@ function _invConfirmPaymentPicker() {
     if (sel) sel.focus();
     return;
   }
+  const dateEl = document.getElementById("inv_pay_date");
+  const paidDate = dateEl ? _invDateOnly(dateEl.value) : _invToday();
   const cb = _invPayPicker && _invPayPicker.onConfirm;
   _invClosePaymentPicker();
-  if (cb) cb(method);
+  if (cb) cb(method, paidDate || null);
 }
 /* Close-out used by list, detail and dashboard-style quick actions. */
 function markInvoicePaid(id) {
@@ -188,15 +228,16 @@ function markInvoicePaid(id) {
       ? "Record how " + (inv.number || "this invoice") + " was paid."
       : "Pick how " + (inv.number || "this invoice") + " was paid to mark it Paid.",
     initial: _invPaymentLabel(inv),
+    initialPaidDate: _invDateOnly(inv.paidAt) || _invToday(),
     confirmLabel: alreadyPaid ? "Save payment method" : "Mark paid",
-    onConfirm: (method) => {
+    onConfirm: (method, paidDate) => {
       const n = getDB();
       const i = n.invoices.find((e) => e.id === id);
       if (!i) return;
       const wasPaid = i.status === "paid";
       i.status = "paid";
       i.paymentMethod = method;
-      if (!wasPaid || !i.paidAt) i.paidAt = new Date().toISOString();
+      i.paidAt = paidDate || null;
       i.updatedAt = new Date().toISOString();
       n.auditLogs = n.auditLogs || [];
       n.auditLogs.unshift({
@@ -204,8 +245,8 @@ function markInvoicePaid(id) {
         timestamp: new Date().toISOString(),
         action: wasPaid ? "INVOICE_PAYMENT_METHOD" : "INVOICE_STATUS_CHANGED",
         detail: wasPaid
-          ? `${i.number} payment method set to ${method}`
-          : `${i.number} marked paid via ${method}`,
+          ? `${i.number} payment method set to ${method}${paidDate ? " on " + paidDate : ""}`
+          : `${i.number} marked paid via ${method}${paidDate ? " on " + paidDate : ""}`,
         user: "Admin",
       });
       saveDB(n);
@@ -228,6 +269,9 @@ function sanitizeInvoices(e) {
           (e.discount = Number(e.discount) || 0),
           (e.taxRate = Number(e.taxRate) || 0),
           (e.paymentMethod = _invPaymentLabel(e)),
+          (e.invoiceDate = _invDateOnly(e.invoiceDate) || e.invoiceDate || ""),
+          (e.dueDate = _invDateOnly(e.dueDate) || e.dueDate || ""),
+          (e.paidAt = _invDateOnly(e.paidAt) || null),
           Array.isArray(e.laborItems)
             ? e.laborItems.forEach((e) => {
                 ((e.description = e.description || ""),
@@ -270,8 +314,8 @@ function renderInvoices(e) {
       (e) =>
         "paid" !== e.status &&
         "void" !== e.status &&
-        e.dueDate &&
-        new Date(e.dueDate) < new Date(),
+        _invDateOnly(e.dueDate) &&
+        _invDateOnly(e.dueDate) < _invToday(),
     ).length;
   e.innerHTML = `\n    <div class="animate-slide-in">\n      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">\n        <div>\n          <h2 class="text-2xl font-bold text-white">Invoices</h2>\n          <p class="text-sm text-slate-400">${t.length} total &middot; create, print, email, or text invoices to clients</p>\n        </div>\n        <div class="inv-list-actions">\n          <button onclick="printBlankInvoice()" class="glass-input inv-list-btn text-slate-200"><i class="ph-bold ph-printer"></i> Print blank invoice</button>\n          <button onclick="openInvoiceEditor(null)" class="btn-primary inv-list-btn text-white"><i class="ph-bold ph-plus"></i> New Invoice</button>\n        </div>\n      </div>\n\n      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Invoices</p>\n          <p class="text-xl font-bold text-blue-400">${t.length}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Total Value</p>\n          <p class="text-xl font-bold text-green-400">$${a.toFixed(2)}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Paid</p>\n          <p class="text-xl font-bold text-green-400">${l}</p>\n        </div>\n        <div class="glass-card rounded-xl p-4">\n          <p class="text-xs text-slate-400">Overdue</p>\n          <p class="text-xl font-bold text-red-400">${r}</p>\n        </div>\n      </div>\n\n      <div class="seg mb-4" role="group" aria-label="Filter invoices by status">\n        ${["all", "draft", "sent", "paid", "overdue", "void"].map((e) => `\n          <button onclick="_invSetFilter('${e}')" class="seg-btn${o === e ? " active" : ""}" aria-pressed="${o === e}">${e}</button>\n        `).join("")}\n      </div>\n\n      <div class="space-y-3">\n        ${
     0 === s.length
@@ -285,7 +329,7 @@ function renderInvoices(e) {
           .reverse()
           .map((e) => {
             const { total: t } = _invTotals(e);
-            return `\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName) || "Unnamed customer"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n              ${"paid" === e.status ? `<p class="text-xs mt-2 ${e.paymentMethod ? "text-green-400" : "text-slate-500"}"><i class="ph-bold ph-check-circle"></i> Paid${e.paymentMethod ? " via " + _invEsc(e.paymentMethod) : " · payment method not recorded"}</p>` : "void" !== e.status ? `<div class="flex justify-end mt-3"><button type="button" class="btn-primary inv-mark-paid-btn" onclick="event.stopPropagation();markInvoicePaid('${escId(e.id)}')"><i class="ph-bold ph-check-circle"></i> Mark paid</button></div>` : ""}\n            </div>\n          `;
+            return `\n            <div class="glass-card rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all" onclick="openInvoiceDetail('${escId(e.id)}')">\n              <div class="flex items-center justify-between mb-2">\n                <div class="flex items-center gap-3">\n                  <span class="text-xs font-mono text-blue-400">${e.number}</span>\n                  ${_invStatusBadge(e.status)}\n                </div>\n                <span class="text-xs text-slate-500">Received ${_invFmtDate(e.invoiceDate)} &middot; due ${_invFmtDate(e.dueDate)}</span>\n              </div>\n              <div class="flex items-center justify-between">\n                <div>\n                  <p class="text-sm font-medium text-white">${_invEsc(e.customerName) || "Unnamed customer"}</p>\n                  <p class="text-xs text-slate-400">${_invEsc(e.vehicleInfo)}</p>\n                </div>\n                <p class="text-lg font-bold text-green-400">$${t.toFixed(2)}</p>\n              </div>\n              ${"paid" === e.status ? `<p class="text-xs mt-2 ${e.paymentMethod ? "text-green-400" : "text-slate-500"}"><i class="ph-bold ph-check-circle"></i> Paid${e.paymentMethod ? " via " + _invEsc(e.paymentMethod) : " · payment method not recorded"}${_invDateOnly(e.paidAt) ? " · " + _invFmtDate(e.paidAt) : " · paid date not recorded"}</p>` : "void" !== e.status ? `<div class="flex justify-end mt-3"><button type="button" class="btn-primary inv-mark-paid-btn" onclick="event.stopPropagation();markInvoicePaid('${escId(e.id)}')"><i class="ph-bold ph-check-circle"></i> Mark paid</button></div>` : ""}\n            </div>\n          `;
           })
           .join("")
   }\n      </div>\n    </div>\n  `;
@@ -310,7 +354,19 @@ function openInvoiceDetail(e) {
     c = document.getElementById("modalContent");
   (r.classList.remove("hidden"),
     c.classList.add("inv-modal-opaque"),
-    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n        ${"paid" === t.status ? `<div class="flex justify-between items-center gap-3 pt-1"><span class="text-sm text-slate-400">Payment method</span><span class="flex items-center gap-2"><strong class="text-sm ${t.paymentMethod ? "text-green-400" : "text-slate-500"}">${t.paymentMethod ? _invEsc(t.paymentMethod) : "Not recorded"}</strong><button type="button" class="glass-input inv-pay-change-btn" onclick="markInvoicePaid('${escId(t.id)}')">${t.paymentMethod ? "Change" : "Add"}</button></span></div>` : ""}\n      </div>\n\n      ${"paid" !== t.status && "void" !== t.status ? `<button onclick="markInvoicePaid('${escId(t.id)}')" class="btn-primary w-full py-3 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2"><i class="ph-bold ph-check-circle"></i> Mark paid — close out</button>` : ""}\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select aria-label="Invoice status" onchange="updateInvoiceStatus('${escId(t.id)}', this.value, this)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
+    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">Received ${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <p class="text-xs text-slate-400">Invoice dates</p>
+          <button type="button" class="glass-input inv-pay-change-btn" onclick="openInvoiceEditor('${escId(t.id)}')">Edit dates</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div><p class="text-[11px] text-slate-500">Received</p><p class="text-sm font-semibold text-white">${_invFmtDate(t.invoiceDate)}</p></div>
+          <div><p class="text-[11px] text-slate-500">Due</p><p class="text-sm font-semibold text-white">${_invFmtDate(t.dueDate)}</p></div>
+          <div><p class="text-[11px] text-slate-500">Paid</p><p class="text-sm font-semibold ${"paid" === t.status ? "text-green-400" : "text-slate-500"}">${"paid" === t.status ? (_invDateOnly(t.paidAt) ? _invFmtDate(t.paidAt) : "Not recorded") : "—"}</p></div>
+        </div>
+      </div>
+
+      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n        ${"paid" === t.status ? `<div class="flex justify-between items-center gap-3 pt-1"><span class="text-sm text-slate-400">Payment method</span><span class="flex items-center gap-2"><strong class="text-sm ${t.paymentMethod ? "text-green-400" : "text-slate-500"}">${t.paymentMethod ? _invEsc(t.paymentMethod) : "Not recorded"}${_invDateOnly(t.paidAt) ? " · " + _invFmtDate(t.paidAt) : ""}</strong><button type="button" class="glass-input inv-pay-change-btn" onclick="markInvoicePaid('${escId(t.id)}')">${t.paymentMethod ? "Change" : "Add"}</button></span></div>` : ""}\n      </div>\n\n      ${"paid" !== t.status && "void" !== t.status ? `<button onclick="markInvoicePaid('${escId(t.id)}')" class="btn-primary w-full py-3 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2"><i class="ph-bold ph-check-circle"></i> Mark paid — close out</button>` : ""}\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select aria-label="Invoice status" onchange="updateInvoiceStatus('${escId(t.id)}', this.value, this)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
 }
 function updateInvoiceStatus(e, t, el) {
   const n0 = getDB(),
@@ -322,17 +378,18 @@ function updateInvoiceStatus(e, t, el) {
       title: "Close out " + (i0.number || "invoice"),
       sub: "Pick how " + (i0.number || "this invoice") + " was paid to mark it Paid.",
       initial: _invPaymentLabel(i0),
+      initialPaidDate: _invDateOnly(i0.paidAt) || _invToday(),
       confirmLabel: "Mark paid",
       onCancel: () => {
         if (el) el.value = prev;
       },
-      onConfirm: (method) => {
+      onConfirm: (method, paidDate) => {
         const n = getDB(),
           i = n.invoices.find((x) => x.id === e);
         if (!i) return;
         i.status = "paid";
         i.paymentMethod = method;
-        if (!i.paidAt) i.paidAt = new Date().toISOString();
+        i.paidAt = paidDate || null;
         i.updatedAt = new Date().toISOString();
         n.auditLogs = n.auditLogs || [];
         n.auditLogs.unshift({
@@ -409,12 +466,11 @@ function openInvoiceEditor(e) {
       customerCityStateZip: "",
       vehicleInfo: "",
       poNumber: "",
-      invoiceDate: new Date().toISOString().split("T")[0],
-      dueDate: new Date(Date.now() + 864e5 * (Number(n.invoiceDueDays) || 30))
-        .toISOString()
-        .split("T")[0],
+      invoiceDate: _invToday(),
+      dueDate: _invAddDays(_invToday(), Number(n.invoiceDueDays) || 30),
       status: "draft",
       paymentMethod: "",
+      paidAt: null,
       lineItems: [{ description: "", partNumber: "", qty: 1, unitPrice: "" }],
       laborItems: [
         { description: "", hours: "", rate: n.defaultLaborRate || 95 },
@@ -474,14 +530,19 @@ function openInvoiceEditor(e) {
               "Status",
               `<select id="inv_status" onchange="_invEditorStatusChanged(this)" class="glass-input inv-input">${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${o.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}</select>`,
             )}
-            ${_invField("Invoice date", `<input id="inv_invoiceDate" type="date" value="${_invEsc(o.invoiceDate || "")}" class="glass-input inv-input">`)}
-            ${_invField("Due date", `<input id="inv_dueDate" type="date" value="${_invEsc(o.dueDate || "")}" class="glass-input inv-input">`)}
+            ${_invField("Invoice received date", `<input id="inv_invoiceDate" type="date" value="${_invEsc(_invDateOnly(o.invoiceDate))}" class="glass-input inv-input">`, "Date the invoice was received / issued.")}
+            ${_invField("Due date", `<input id="inv_dueDate" type="date" value="${_invEsc(_invDateOnly(o.dueDate))}" class="glass-input inv-input">`)}
           </div>
           <div class="inv-pay-field-wrap${o.status === "paid" ? " is-paid" : ""}" id="invPayFieldWrap">
             ${_invField(
               "Payment method",
-              `<select id="inv_paymentMethod" class="glass-input inv-input">${_invPaymentOptionsHtml(_invPaymentLabel(o))}</select>`,
+              `<select id="inv_paymentMethod" onchange="_invSyncPaidDateField()" class="glass-input inv-input">${_invPaymentOptionsHtml(_invPaymentLabel(o))}</select>`,
               "How they paid — Cash, Visa, Mastercard, Amex, Discover, Cash App, Venmo, PayPal, Zelle, check or other. Needed to close out as Paid; optional for drafts.",
+            )}
+            ${_invField(
+              "Paid date",
+              `<input id="inv_paidDate" type="date" value="${_invEsc(_invDateOnly(o.paidAt))}" class="glass-input inv-input">`,
+              "Date payment was received. Clear it to leave the paid date not recorded.",
             )}
           </div>
 
@@ -536,18 +597,34 @@ function openInvoiceEditor(e) {
     </div>
   `;
   _invEditorPrevStatus = o.status || "draft";
+  _invSyncPaidDateField();
   _invUpdateTotals();
 }
 let _invEditorPrevStatus = "draft";
+function _invSyncPaidDateField() {
+  const status = document.getElementById("inv_status");
+  const pay = document.getElementById("inv_paymentMethod");
+  const date = document.getElementById("inv_paidDate");
+  if (!date) return;
+  const active =
+    (status && status.value === "paid") ||
+    (pay && INV_PAYMENT_METHODS.includes(pay.value));
+  date.disabled = !active;
+  date.closest(".inv-field")?.classList.toggle("inv-field-disabled", !active);
+}
 function _invEditorStatusChanged(sel) {
   const wrap = document.getElementById("invPayFieldWrap");
   if (wrap) wrap.classList.toggle("is-paid", sel.value === "paid");
+  _invSyncPaidDateField();
   if (sel.value !== "paid") {
     _invEditorPrevStatus = sel.value;
     return;
   }
   const pay = document.getElementById("inv_paymentMethod");
   if (pay && INV_PAYMENT_METHODS.includes(pay.value)) {
+    const d = document.getElementById("inv_paidDate");
+    if (d && !d.value) d.value = _invToday();
+    _invSyncPaidDateField();
     _invEditorPrevStatus = "paid";
     return;
   }
@@ -556,13 +633,19 @@ function _invEditorStatusChanged(sel) {
     title: "How was this paid?",
     sub: "Pick the payment method to close out this invoice as Paid.",
     initial: pay ? pay.value : "",
+    initialPaidDate:
+      (document.getElementById("inv_paidDate") || {}).value || _invToday(),
     confirmLabel: "Use this payment method",
     onCancel: () => {
       sel.value = prev;
       if (wrap) wrap.classList.toggle("is-paid", prev === "paid");
+      _invSyncPaidDateField();
     },
-    onConfirm: (method) => {
+    onConfirm: (method, paidDate) => {
       if (pay) pay.value = method;
+      const d = document.getElementById("inv_paidDate");
+      if (d) d.value = paidDate || "";
+      _invSyncPaidDateField();
       _invEditorPrevStatus = "paid";
       if (wrap) wrap.classList.add("is-paid");
     },
@@ -749,9 +832,14 @@ function saveInvoiceForm(e, t, mode) {
       title: "How was this paid?",
       sub: "Pick the payment method to close out this invoice as Paid.",
       initial: _payEl ? _payEl.value : "",
+      initialPaidDate:
+        (document.getElementById("inv_paidDate") || {}).value || _invToday(),
       confirmLabel: "Mark paid & save",
-      onConfirm: (method) => {
+      onConfirm: (method, paidDate) => {
         if (_payEl) _payEl.value = method;
+        const d = document.getElementById("inv_paidDate");
+        if (d) d.value = paidDate || "";
+        _invSyncPaidDateField();
         saveInvoiceForm(null, t, mode);
       },
     });
@@ -769,14 +857,11 @@ function saveInvoiceForm(e, t, mode) {
       const el = document.getElementById(id);
       return el ? el.value : "";
     },
-    today = new Date().toISOString().split("T")[0],
-    invoiceDate = val("inv_invoiceDate") || today,
+    today = _invToday(),
+    invoiceDate = _invDateOnly(val("inv_invoiceDate")) || today,
     dueDays = Number(settings.invoiceDueDays) || 30,
-    dueDate =
-      val("inv_dueDate") ||
-      new Date(new Date(invoiceDate + "T00:00:00").getTime() + 864e5 * dueDays)
-        .toISOString()
-        .split("T")[0],
+    dueDate = _invDateOnly(val("inv_dueDate")) || _invAddDays(invoiceDate, dueDays),
+    paidAt = _invDateOnly(val("inv_paidDate")) || null,
     s = o.reduce((e, t) => e + t.hours, 0),
     a = o.reduce((e, t) => e + t.hours * t.rate, 0),
     l = {
@@ -791,6 +876,7 @@ function saveInvoiceForm(e, t, mode) {
       // parks it as a draft; "Save invoice" keeps the chosen status.
       status: mode === "draft" ? "draft" : val("inv_status") || "draft",
       paymentMethod: _invPaymentLabel(val("inv_paymentMethod")),
+      paidAt,
       invoiceDate,
       dueDate,
       lineItems: i,
@@ -809,10 +895,6 @@ function saveInvoiceForm(e, t, mode) {
     const idx = n.invoices.findIndex((e) => e.id === t);
     if (idx >= 0) {
       n.invoices[idx] = Object.assign({}, n.invoices[idx], l, {
-        paidAt:
-          "paid" === l.status
-            ? n.invoices[idx].paidAt || new Date().toISOString()
-            : n.invoices[idx].paidAt || null,
         updatedAt: new Date().toISOString(),
       });
       saved = n.invoices[idx];
@@ -827,7 +909,6 @@ function saveInvoiceForm(e, t, mode) {
   }
   if (!saved) {
     saved = Object.assign({}, l, {
-      paidAt: "paid" === l.status ? new Date().toISOString() : null,
       id: _invGenId(),
       number: _invNextNumber(n),
       createdAt: new Date().toISOString(),
@@ -876,10 +957,9 @@ function createInvoiceFromSale(e) {
       customerCityStateZip: i ? _invSplitAddress(i.address)[1] : "",
       vehicleInfo: o ? `${o.year} ${o.make} ${o.model}` : "",
       poNumber: n.id,
-      invoiceDate: new Date().toISOString().split("T")[0],
-      dueDate: new Date(Date.now() + 864e5 * (Number(s.invoiceDueDays) || 30))
-        .toISOString()
-        .split("T")[0],
+      invoiceDate: _invToday(),
+      dueDate: _invAddDays(_invToday(), Number(s.invoiceDueDays) || 30),
+      paidAt: "Completed" === n.status ? _invDateOnly(n.date) || _invToday() : null,
       status: "Completed" === n.status ? "paid" : "draft",
       paymentMethod: _invPaymentLabel(n.paymentMethod || ""),
       lineItems: (n.lineItems || []).map((e) => ({
@@ -927,7 +1007,14 @@ let _invPendingPrefill = null;
         (document.getElementById("inv_status").value = e.status || "draft"),
         (document.getElementById("inv_paymentMethod").value =
           e.paymentMethod || ""),
-        (_invEditorPrevStatus = e.status || "draft"));
+        (document.getElementById("inv_invoiceDate").value =
+          _invDateOnly(e.invoiceDate) || _invToday()),
+        (document.getElementById("inv_dueDate").value =
+          _invDateOnly(e.dueDate) || ""),
+        (document.getElementById("inv_paidDate").value =
+          _invDateOnly(e.paidAt) || ""),
+        (_invEditorPrevStatus = e.status || "draft"),
+        _invSyncPaidDateField());
       document.getElementById("invLaborItems").innerHTML = (
         e.laborItems && e.laborItems.length ? e.laborItems : [null]
       )
@@ -954,7 +1041,7 @@ const INV_PDF = {
   zebra: [236, 240, 243],
   muted: [110, 116, 122],
 };
-/* Company header block (v3.7.26): Business Profile at print time,
+/* Company header block (v3.7.27): Business Profile at print time,
    exact Zempel defaults only where a profile field is blank. */
 const _INV_COMPANY_DEFAULTS = {
   bizName: "ZEMPEL AUTO",
@@ -997,7 +1084,7 @@ function _invFitText(e, t, n, i, o) {
     ((i -= 0.5), e.setFontSize(i));
   return i;
 }
-/* ---- Filled invoice print (v3.7.26): roomy itemized US Letter layout.
+/* ---- Filled invoice print (v3.7.27): roomy itemized US Letter layout.
    Blank handwriting styles keep their original geometry below. ---- */
 function _invBuildFilledPDFDoc(e) {
   const t = INV_PDF;
@@ -1065,7 +1152,7 @@ function _invBuildFilledPDFDoc(e) {
   doc.text("INVOICE", R - 5, y + 14, { align: "right" });
   setFont("normal", 10, [205, 210, 214]);
   doc.text(
-    [e.number || "", _invFmtDate(e.invoiceDate)].filter(Boolean).join("   ·   "),
+    [e.number || "", "Received " + _invFmtDate(e.invoiceDate)].filter(Boolean).join("   ·   "),
     R - 5,
     y + 22,
     { align: "right" },
@@ -1120,9 +1207,8 @@ function _invBuildFilledPDFDoc(e) {
   setFont("normal", 9.5, t.muted);
   doc.text(
     paid
-      ? method
-        ? "Paid via " + method
-        : "Paid"
+      ? (method ? "Paid via " + method : "Paid") +
+        (_invDateOnly(e.paidAt) ? " · " + _invFmtDate(e.paidAt) : "")
       : "Due " + _invFmtDate(e.dueDate),
     colX[2],
     y + 17,
@@ -1266,13 +1352,7 @@ function _invBuildFilledPDFDoc(e) {
       ? "PAID — " + method
       : "PAID"
     : "Amount due: " + money(totals.total);
-  const paidDate = e.paidAt
-    ? new Date(e.paidAt).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-    : "";
+  const paidDate = _invDateOnly(e.paidAt) ? _invFmtDate(e.paidAt, true) : "";
   const paySub = paid
     ? (paidDate ? "Paid on " + paidDate + ".  " : "") + "Thank you for your business!"
     : "Due " +
@@ -1416,7 +1496,7 @@ function _invBuildPDFDoc(e, opts) {
     r.setTextColor(...t.ink),
     r.text("BILL TO", 14, _(0)),
     I("Invoice Number:", e.number, 14, w, _(1), !0),
-    I("Date Issued:", blank ? "" : _invFmtDate(e.invoiceDate), 14, w, _(2), !0),
+    I("Date Received:", blank ? "" : _invFmtDate(e.invoiceDate), 14, w, _(2), !0),
     I("Due Date:", blank ? "" : _invFmtDate(e.dueDate), 14, w, _(3), !0),
     I(
       "Status:",
@@ -1682,8 +1762,8 @@ function generateInvoicePDF(e, t) {
    All blank/handwriting, one letter page, exact Zempel branding.
    Company header (name/owner/address/phone/email/website) comes
    from Business Profile settings with exact Zempel defaults where a
-   field is blank (v3.7.26). No sales tax line:
-   Montana is 0% (v3.7.26). */
+   field is blank (v3.7.27). No sales tax line:
+   Montana is 0% (v3.7.27). */
 const INV_BLANK_STYLES = [
   {
     id: "work-order",
