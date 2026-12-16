@@ -44,9 +44,10 @@ function _invTotals(e) {
       0,
     ),
     i = t + n,
-    o = Math.max(0, i - (Number(e.discount) || 0)),
-    s = o * ((Number(e.taxRate) || 0) / 100);
-  return { subtotal: t, laborTotal: n, preTax: i, tax: s, total: o + s };
+    o = Math.max(0, i - (Number(e.discount) || 0));
+  // Montana has 0% sales tax (v3.7.26): stored taxRate is preserved
+  // on old records for compatibility but never added or displayed.
+  return { subtotal: t, laborTotal: n, preTax: i, tax: 0, total: o };
 }
 function _invMoney(e) {
   return (Number(e) || 0).toLocaleString("en-US", {
@@ -82,7 +83,7 @@ function _invFmtDate(e) {
     return e;
   }
 }
-/* ---- Payment method (v3.7.24) ----
+/* ---- Payment method (v3.7.26) ----
    Stored as invoice.paymentMethod (string) + invoice.paidAt (ISO).
    Backend stores invoices as passthrough JSONB, so the field syncs
    without a schema change. Empty string = not recorded. */
@@ -309,7 +310,7 @@ function openInvoiceDetail(e) {
     c = document.getElementById("modalContent");
   (r.classList.remove("hidden"),
     c.classList.add("inv-modal-opaque"),
-    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        ${s > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Sales Tax (${t.taxRate}%)</span><span class="text-sm text-white">$${s.toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n        ${"paid" === t.status ? `<div class="flex justify-between items-center gap-3 pt-1"><span class="text-sm text-slate-400">Payment method</span><span class="flex items-center gap-2"><strong class="text-sm ${t.paymentMethod ? "text-green-400" : "text-slate-500"}">${t.paymentMethod ? _invEsc(t.paymentMethod) : "Not recorded"}</strong><button type="button" class="glass-input inv-pay-change-btn" onclick="markInvoicePaid('${escId(t.id)}')">${t.paymentMethod ? "Change" : "Add"}</button></span></div>` : ""}\n      </div>\n\n      ${"paid" !== t.status && "void" !== t.status ? `<button onclick="markInvoicePaid('${escId(t.id)}')" class="btn-primary w-full py-3 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2"><i class="ph-bold ph-check-circle"></i> Mark paid — close out</button>` : ""}\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select aria-label="Invoice status" onchange="updateInvoiceStatus('${escId(t.id)}', this.value, this)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
+    (c.innerHTML = `\n    <div class="inv-detail p-6 overflow-y-auto max-h-[85vh]">\n      <div class="flex items-center justify-between mb-5">\n        <div>\n          <h3 class="text-lg font-bold text-white">${t.number}</h3>\n          <p class="text-sm text-slate-400">${_invFmtDate(t.invoiceDate)} ${_invStatusBadge(t.status)}</p>\n        </div>\n        <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-white"><i class="ph ph-x text-xl"></i></button>\n      </div>\n\n      <div class="glass-card rounded-lg p-3 mb-4">\n        <p class="text-xs text-slate-400 mb-1">Bill To</p>\n        <p class="text-sm text-white font-medium">${_invEsc(t.customerName) || "Unnamed customer"}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerEmail)} ${t.customerPhone ? "&middot; " + _invEsc(t.customerPhone) : ""}</p>\n        <p class="text-xs text-slate-400">${_invEsc(t.customerAddress)}${t.customerCityStateZip ? ", " + _invEsc(t.customerCityStateZip) : ""}</p>\n        ${t.vehicleInfo ? `<p class="text-xs text-blue-400 mt-1">${_invEsc(t.vehicleInfo)}</p>` : ""}\n      </div>\n\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">PARTS</p>\n      <div class="space-y-2 mb-2">\n        ${(t.lineItems || []).length ? (t.lineItems || []).map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <div>\n              <p class="text-sm text-white">${_invEsc(e.description) || "Item"}</p>\n              ${e.partNumber ? `<p class="text-xs text-slate-500 font-mono">${_invEsc(e.partNumber)}</p>` : ""}\n            </div>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${e.qty} &times; $${Number(e.unitPrice).toFixed(2)}</p>\n              <p class="text-sm font-bold text-white">$${(e.qty * e.unitPrice).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("") : '<p class="text-sm text-slate-500 px-1 py-2">No parts added yet — edit to add them anytime.</p>'}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Products</span><span class="text-sm text-white">$${n.toFixed(2)}</span></div>\n\n      ${l.length ? `\n      <p class="text-[11px] font-bold tracking-wider text-slate-400 mb-2">LABOR</p>\n      <div class="space-y-2 mb-2">\n        ${l.map((e) => `\n          <div class="glass-card rounded-lg p-3 flex items-center justify-between">\n            <p class="text-sm text-white">${_invEsc(e.description) || "Labor"}</p>\n            <div class="text-right">\n              <p class="text-xs text-slate-400">${_invNum(e.hours)}h &times; $${Number(e.rate).toFixed(2)}/hr</p>\n              <p class="text-sm font-bold text-white">$${((Number(e.hours) || 0) * (Number(e.rate) || 0)).toFixed(2)}</p>\n            </div>\n          </div>\n        `).join("")}\n      </div>\n      <div class="flex justify-between px-3 mb-4"><span class="text-xs text-slate-400">Total Labor</span><span class="text-sm text-white">$${i.toFixed(2)}</span></div>` : ""}\n\n      <div class="glass-card rounded-lg p-4 space-y-2 mb-5">\n        <div class="flex justify-between"><span class="text-sm text-slate-400">Subtotal</span><span class="text-sm text-white">$${o.toFixed(2)}</span></div>\n        ${t.discount > 0 ? `<div class="flex justify-between"><span class="text-sm text-slate-400">Discount</span><span class="text-sm text-red-400">-$${Number(t.discount).toFixed(2)}</span></div>` : ""}\n        <div class="border-t border-slate-700 pt-2 flex justify-between"><span class="text-lg font-bold text-white">Total</span><span class="text-xl font-bold text-green-400">$${a.toFixed(2)}</span></div>\n        ${"paid" === t.status ? `<div class="flex justify-between items-center gap-3 pt-1"><span class="text-sm text-slate-400">Payment method</span><span class="flex items-center gap-2"><strong class="text-sm ${t.paymentMethod ? "text-green-400" : "text-slate-500"}">${t.paymentMethod ? _invEsc(t.paymentMethod) : "Not recorded"}</strong><button type="button" class="glass-input inv-pay-change-btn" onclick="markInvoicePaid('${escId(t.id)}')">${t.paymentMethod ? "Change" : "Add"}</button></span></div>` : ""}\n      </div>\n\n      ${"paid" !== t.status && "void" !== t.status ? `<button onclick="markInvoicePaid('${escId(t.id)}')" class="btn-primary w-full py-3 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2"><i class="ph-bold ph-check-circle"></i> Mark paid — close out</button>` : ""}\n\n      <button id="invShareBtn-${escId(t.id)}" onclick="shareInvoiceRecord('${escId(t.id)}')" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 mb-2">\n        <i class="ph-bold ph-share-network"></i> Share Invoice\n      </button>\n      <div class="grid grid-cols-2 gap-2 mb-2">\n        <button onclick="generateInvoicePDF('${escId(t.id)}', false)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-download"></i> Download PDF</button>\n        <button onclick="generateInvoicePDF('${escId(t.id)}', true)" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-printer"></i> Print</button>\n        <button onclick="emailInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-envelope"></i> Email</button>\n        <button onclick="smsInvoiceRecord('${escId(t.id)}')" class="glass-input py-2.5 rounded-lg text-sm text-slate-200 flex items-center justify-center gap-2"><i class="ph-bold ph-chat-circle-text"></i> Text</button>\n      </div>\n      <div class="flex gap-2">\n        <button onclick="openInvoiceEditor('${escId(t.id)}')" class="btn-primary flex-1 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-pencil-simple"></i> Edit\n        </button>\n        <select aria-label="Invoice status" onchange="updateInvoiceStatus('${escId(t.id)}', this.value, this)" class="glass-input px-3 py-2.5 rounded-lg text-sm text-white">\n          ${["draft", "sent", "paid", "overdue", "void"].map((e) => `<option value="${e}" ${t.status === e ? "selected" : ""}>${e.charAt(0).toUpperCase() + e.slice(1)}</option>`).join("")}\n        </select>\n        <button onclick="deleteInvoiceRecord('${escId(t.id)}')" class="btn-danger px-4 py-2.5 rounded-lg text-sm font-semibold text-white">\n          <i class="ph-bold ph-trash"></i>\n        </button>\n      </div>\n    </div>\n  `));
 }
 function updateInvoiceStatus(e, t, el) {
   const n0 = getDB(),
@@ -418,7 +419,7 @@ function openInvoiceEditor(e) {
       laborItems: [
         { description: "", hours: "", rate: n.defaultLaborRate || 95 },
       ],
-      taxRate: null != n.defaultTax ? n.defaultTax : 8,
+      taxRate: 0,
       discount: 0,
       notes: n.invoiceNotes || "Thank you for your business!",
       terms: n.invoiceTerms || "Payment due within 30 days of invoice date.",
@@ -511,7 +512,6 @@ function openInvoiceEditor(e) {
           </section>
 
           <div class="inv-grid inv-grid-2">
-            ${_invField("Sales tax (%)", `<input id="inv_taxRate" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${o.taxRate ?? ""}" class="glass-input inv-input">`)}
             ${_invField("Discount ($)", `<input id="inv_discount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="${o.discount ?? ""}" class="glass-input inv-input">`)}
           </div>
 
@@ -520,7 +520,6 @@ function openInvoiceEditor(e) {
             <div class="inv-total-row"><span>Labor subtotal</span><strong id="invTotalLabor">$0.00</strong></div>
             <div class="inv-total-row"><span>Subtotal</span><strong id="invTotalSubtotal">$0.00</strong></div>
             <div class="inv-total-row"><span>Discount</span><strong id="invTotalDiscount">-$0.00</strong></div>
-            <div class="inv-total-row"><span id="invTotalTaxLabel">Sales tax</span><strong id="invTotalTax">$0.00</strong></div>
             <div class="inv-total-row inv-total-grand"><span>Total</span><strong id="invTotalGrand">$0.00</strong></div>
           </div>
 
@@ -700,10 +699,6 @@ function _invUpdateTotals() {
       if (out) out.textContent = "$" + _invMoney(hours * rate);
     });
   const { parts, labor } = _invReadFormLines();
-  const taxRate = Math.max(
-    0,
-    Number((document.getElementById("inv_taxRate") || {}).value) || 0,
-  );
   const discount = Math.max(
     0,
     Number((document.getElementById("inv_discount") || {}).value) || 0,
@@ -711,7 +706,7 @@ function _invUpdateTotals() {
   const totals = _invTotals({
     lineItems: parts,
     laborItems: labor,
-    taxRate,
+    taxRate: 0,
     discount,
   });
   const set = (id, val) => {
@@ -722,11 +717,6 @@ function _invUpdateTotals() {
   set("invTotalLabor", "$" + _invMoney(totals.laborTotal));
   set("invTotalSubtotal", "$" + _invMoney(totals.preTax));
   set("invTotalDiscount", "-$" + _invMoney(Math.min(discount, totals.preTax)));
-  set(
-    "invTotalTaxLabel",
-    "Sales tax" + (taxRate ? " (" + _invNum(taxRate) + "%)" : ""),
-  );
-  set("invTotalTax", "$" + _invMoney(totals.tax));
   set("invTotalGrand", "$" + _invMoney(totals.total));
 }
 function _invFillFromCustomer(e) {
@@ -807,7 +797,7 @@ function saveInvoiceForm(e, t, mode) {
       laborItems: o,
       laborHours: s,
       laborRate: s ? Math.round((a / s) * 100) / 100 : 0,
-      taxRate: Math.max(0, Number(val("inv_taxRate")) || 0),
+      taxRate: 0,
       discount: Math.max(0, Number(val("inv_discount")) || 0),
       notes: val("inv_notes"),
       terms: val("inv_terms"),
@@ -908,7 +898,7 @@ function createInvoiceFromSale(e) {
               },
             ]
           : [],
-      taxRate: null != s.defaultTax ? s.defaultTax : 8,
+      taxRate: 0,
       discount: 0,
       notes: s.invoiceNotes || "Thank you for your business!",
       terms: s.invoiceTerms || "Payment due within 30 days of invoice date.",
@@ -964,17 +954,55 @@ const INV_PDF = {
   zebra: [236, 240, 243],
   muted: [110, 116, 122],
 };
+/* Company header block (v3.7.26): Business Profile at print time,
+   exact Zempel defaults only where a profile field is blank. */
+const _INV_COMPANY_DEFAULTS = {
+  bizName: "ZEMPEL AUTO",
+  bizOwner: "Darwin Zempel",
+  bizPhone: "(406) 529-8595",
+  bizEmail: "darwinzempel@icloud.com",
+  bizAddress: "38742 Holt Dr Ravalli, MT 59863",
+  bizWebsite: "https://zempelauto.techguruofficial.us/",
+};
+function _invCompany(settings) {
+  const src = settings || (typeof getAppSettings === "function" ? getAppSettings() : {});
+  const out = Object.assign({}, src);
+  for (const k in _INV_COMPANY_DEFAULTS)
+    if (!String(out[k] || "").trim()) out[k] = _INV_COMPANY_DEFAULTS[k];
+  return out;
+}
+/* Draw name/owner/address/phone/email/website in the black band,
+   between the logo and the INVOICE title. cx..rx is the free span. */
+function _invDrawCompanyBlock(doc, co, cx, rx, topY, bandH) {
+  const w = rx - cx;
+  const lines = [
+    [String(co.bizName || "").toUpperCase(), "bold", 12.5, [255, 255, 255]],
+    ["Owner: " + co.bizOwner, "normal", 8.8, [226, 232, 240]],
+    [co.bizAddress, "normal", 8.8, [226, 232, 240]],
+    [co.bizPhone, "bold", 9.2, [255, 255, 255]],
+    [[co.bizEmail, co.bizWebsite].filter(Boolean).join("  |  "), "normal", 7.4, [170, 182, 196]],
+  ].filter((l) => String(l[0] || "").trim());
+  const step = Math.min(4.6, (bandH - 4) / Math.max(1, lines.length - 0.4));
+  let ly = topY + Math.max(5.2, (bandH - step * (lines.length - 1)) / 2 + 1.2);
+  lines.forEach(([txt, style, size, color]) => {
+    doc.setFont("helvetica", style);
+    _invFitText(doc, String(txt), w, size, 6);
+    doc.setTextColor(...color);
+    doc.text(String(txt), cx, ly);
+    ly += step;
+  });
+}
 function _invFitText(e, t, n, i, o) {
   for (e.setFontSize(i); i > o && e.getTextWidth(t) > n;)
     ((i -= 0.5), e.setFontSize(i));
   return i;
 }
-/* ---- Filled invoice print (v3.7.24): roomy itemized US Letter layout.
+/* ---- Filled invoice print (v3.7.26): roomy itemized US Letter layout.
    Blank handwriting styles keep their original geometry below. ---- */
 function _invBuildFilledPDFDoc(e) {
   const t = INV_PDF;
   const totals = _invTotals(e);
-  const settings = getAppSettings() || {};
+  const settings = _invCompany();
   const doc = new (0, window.jspdf.jsPDF)({ unit: "mm", format: "letter" });
   const PW = doc.internal.pageSize.getWidth();
   const PH = doc.internal.pageSize.getHeight();
@@ -982,7 +1010,7 @@ function _invBuildFilledPDFDoc(e) {
   const W = PW - X * 2;
   const R = X + W;
   const FOOT = PH - 16;
-  const bizName = settings.bizName || "Zempel Auto";
+  const bizName = settings.bizName;
   const status = String(e.status || "draft").toLowerCase();
   const paid = status === "paid";
   const method = _invPaymentLabel(e);
@@ -1015,43 +1043,34 @@ function _invBuildFilledPDFDoc(e) {
   };
 
   /* Header band */
+  const bandH = 29;
   doc.setFillColor(...t.black);
-  doc.rect(X, y, W, 23, "F");
+  doc.rect(X, y, W, bandH, "F");
   doc.setFillColor(...t.accent);
-  doc.rect(X, y + 23, W, 1.8, "F");
+  doc.rect(X, y + bandH, W, 1.8, "F");
   let drewLogo = false;
   const logo = window.ZEMPEL_LOGO_PNG;
   if (logo) {
     try {
-      const lh = 17;
+      const lh = 21;
       doc.addImage(logo.data, "PNG", X + 5, y + 3, (lh * logo.w) / logo.h, lh);
       drewLogo = true;
     } catch (err) {
       console.warn("Invoice logo failed:", err);
     }
   }
-  if (!drewLogo) {
-    setFont("bold", 20, [255, 255, 255]);
-    doc.text(bizName.toUpperCase(), X + 5, y + 12);
-    setFont("normal", 9.5, [205, 210, 214]);
-    doc.text(
-      [settings.bizPhone, settings.bizEmail, settings.bizWebsite]
-        .filter(Boolean)
-        .join("   |   "),
-      X + 5,
-      y + 19,
-    );
-  }
-  setFont("bold", 26, [255, 255, 255]);
-  doc.text("INVOICE", R - 5, y + 12, { align: "right" });
+  const logoW = drewLogo ? (21 * logo.w) / logo.h : 0;
+  _invDrawCompanyBlock(doc, settings, X + 8 + logoW, R - 52, y, bandH);
+  setFont("bold", 25, [255, 255, 255]);
+  doc.text("INVOICE", R - 5, y + 14, { align: "right" });
   setFont("normal", 10, [205, 210, 214]);
   doc.text(
     [e.number || "", _invFmtDate(e.invoiceDate)].filter(Boolean).join("   ·   "),
     R - 5,
-    y + 19.5,
+    y + 22,
     { align: "right" },
   );
-  y += 29;
+  y += bandH + 6;
 
   /* Bill to / vehicle / summary columns */
   const colW = [62, 62, W - 124];
@@ -1215,11 +1234,6 @@ function _invBuildFilledPDFDoc(e) {
     ["Subtotal", money(totals.preTax), false],
   ];
   if (discount > 0) totalRows.push(["Discount", "-" + money(discount), false]);
-  totalRows.push([
-    "Sales tax" + (e.taxRate ? " (" + _invNum(e.taxRate) + "%)" : ""),
-    money(totals.tax),
-    false,
-  ]);
   totalRows.push([paid ? "TOTAL PAID" : "TOTAL DUE", money(totals.total), true]);
   const rowH = 6.6;
   ensure(totalRows.length * rowH + 26);
@@ -1297,7 +1311,7 @@ function _invBuildFilledPDFDoc(e) {
 
   /* Footer + page numbers on every page */
   const pages = doc.getNumberOfPages();
-  const foot = [bizName, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
+  const foot = [bizName, "Owner: " + settings.bizOwner, settings.bizAddress, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
     .filter(Boolean)
     .join("   |   ");
   for (let n = 1; n <= pages; n++) {
@@ -1305,6 +1319,7 @@ function _invBuildFilledPDFDoc(e) {
     doc.setFillColor(...t.accent);
     doc.rect(X, PH - 13, W, 0.6, "F");
     setFont("normal", 8.5, t.muted);
+    _invFitText(doc, foot, W, 8.5, 6);
     doc.text(foot, PW / 2, PH - 8.5, { align: "center" });
     doc.text(
       (e.number ? e.number + "  ·  " : "") + "Page " + n + " of " + pages,
@@ -1321,7 +1336,7 @@ function _invBuildPDFDoc(e, opts) {
     amt = (v) => (blank ? "" : "$" + _invMoney(v)),
     t = INV_PDF,
     { subtotal: n, laborTotal: i, preTax: o, tax: s, total: a } = _invTotals(e),
-    l = getAppSettings(),
+    l = _invCompany(),
     r = new (0, window.jspdf.jsPDF)({ unit: "mm", format: "letter" }),
     c = r.internal.pageSize.getWidth(),
     u = r.internal.pageSize.getHeight(),
@@ -1344,7 +1359,7 @@ function _invBuildPDFDoc(e, opts) {
     r.rect(d, headerY, m, headerH, "F"),
     r.setFillColor(...t.accent),
     r.rect(d, headerY + headerH, m, blank ? 1.8 : 2.2, "F"));
-  const b = l.bizName || "Zempel Auto",
+  const b = l.bizName,
     g = window.ZEMPEL_LOGO_PNG;
   let h = !1;
   if (g) {
@@ -1357,11 +1372,14 @@ function _invBuildPDFDoc(e, opts) {
       console.warn("Invoice logo failed:", e);
     }
   }
-  h ||
-    (r.setFont("helvetica", "bold"),
-    r.setFontSize(blank ? 19 : 24),
-    r.setTextColor(255, 255, 255),
-    r.text(b.toUpperCase(), 17, blank ? 25.5 : 31));
+  _invDrawCompanyBlock(
+    r,
+    l,
+    h ? 17 + ((blank ? 22 : 29) * g.w) / g.h + 4 : 17,
+    d + m - 52,
+    headerY,
+    headerH,
+  );
   const f = d + m - 7;
   (r.setFont("helvetica", "bold"),
     r.setFontSize(blank ? 22 : 28),
@@ -1372,18 +1390,8 @@ function _invBuildPDFDoc(e, opts) {
     r.setFont("helvetica", "normal"),
     r.setFontSize(blank ? 7.5 : 8.5),
     r.setTextColor(205, 210, 214));
-  [
-    [l.bizPhone, l.bizFax ? "Fax " + l.bizFax : ""]
-      .filter(Boolean)
-      .join("   |   "),
-    [l.bizEmail, l.bizWebsite].filter(Boolean).join("   |   "),
-    l.bizAddress || "",
-  ].forEach((e, t) => {
-    e &&
-      r.text(String(e), f, (blank ? 25.5 : 32.5) + (blank ? 4 : 5) * t, {
-        align: "right",
-      });
-  });
+  if (l.bizFax)
+    r.text("Fax " + l.bizFax, f, blank ? 33.5 : 42.5, { align: "right" });
   const y = billY;
   (r.setDrawColor(...t.accent), r.setLineWidth(0.9), r.rect(d, y, m, billH, "S"));
   const _ = (e) => (blank ? 48.3 + 7.4 * e : 61.2 + 9.5 * e),
@@ -1552,17 +1560,11 @@ function _invBuildPDFDoc(e, opts) {
       A + 2,
     )));
   const R = Number(e.discount) || 0;
-  ((A = P(A, totalsH * (4 + (R > 0 ? 1 : 0)))),
+  ((A = P(A, totalsH * (3 + (blank || R > 0 ? 1 : 0)))),
     (A = F(A, "Total Labor", amt(i), !1)),
     (A = F(A, "Subtotal", amt(o), !1)),
     (blank || R > 0) &&
       (A = F(A, "Discount", blank ? "" : "-$" + _invMoney(R), !1)),
-    (A = F(
-      A,
-      "Sales Tax" + (e.taxRate ? " (" + _invNum(e.taxRate) + "%)" : ""),
-      amt(s),
-      !1,
-    )),
     (A = F(A, "TOTAL", amt(a), !0)));
   let j = Number(l.invoiceDueDays) || 30;
   if (e.invoiceDate && e.dueDate) {
@@ -1641,7 +1643,7 @@ function _invBuildPDFDoc(e, opts) {
     r.line(121, A + 1.9, d + m, A + 1.9);
   }
   const Z = r.getNumberOfPages(),
-    W = [b, l.bizPhone, l.bizEmail, l.bizWebsite]
+    W = [b, "Owner: " + l.bizOwner, l.bizAddress, l.bizPhone, l.bizEmail, l.bizWebsite]
       .filter(Boolean)
       .join("   |   ");
   for (let n = 1; n <= Z; n++)
@@ -1649,8 +1651,8 @@ function _invBuildPDFDoc(e, opts) {
       r.setFillColor(...t.accent),
       r.rect(d, u - 12.5, m, 0.6, "F"),
       r.setFont("helvetica", "normal"),
-      r.setFontSize(7.5),
       r.setTextColor(...t.muted),
+      _invFitText(r, W, m, 7.5, 5.5),
       r.text(W, c / 2, u - 8, { align: "center" }),
       Z > 1 &&
         r.text(
@@ -1678,8 +1680,10 @@ function generateInvoicePDF(e, t) {
 /* ---------- Printable blank invoices: 3 shop styles ----------
    A Shop Work Order (default), B Clean Customer Copy, C Parts Counter.
    All blank/handwriting, one letter page, exact Zempel branding.
-   Tax % and business name/contact come from Business Profile settings;
-   nothing is invented when settings are empty. */
+   Company header (name/owner/address/phone/email/website) comes
+   from Business Profile settings with exact Zempel defaults where a
+   field is blank (v3.7.26). No sales tax line:
+   Montana is 0% (v3.7.26). */
 const INV_BLANK_STYLES = [
   {
     id: "work-order",
@@ -1723,13 +1727,10 @@ function _invRememberBlankStyle(id) {
   } catch (e) {}
 }
 function _invBuildBlankPDFDoc(styleId) {
-  const settings = getAppSettings() || {};
-  const taxRate = null != settings.defaultTax ? settings.defaultTax : 8;
-  const taxLabel =
-    "Sales Tax (" + String(Math.round(taxRate * 100) / 100) + "%)";
+  const settings = _invCompany();
   const terms =
     settings.invoiceTerms || "Payment is due within 30 days.";
-  const bizName = settings.bizName || "Zempel Auto";
+  const bizName = settings.bizName;
   const C = {
     ...INV_PDF,
     white: [255, 255, 255],
@@ -1759,12 +1760,14 @@ function _invBuildBlankPDFDoc(styleId) {
         console.warn("Invoice logo failed:", e);
       }
     }
-    if (!drewLogo) {
-      d.setFont("helvetica", "bold");
-      d.setFontSize(19);
-      d.setTextColor(...C.white);
-      d.text(bizName.toUpperCase(), 16, y + h / 2 + 2);
-    }
+    _invDrawCompanyBlock(
+      d,
+      settings,
+      drewLogo ? 16 + ((h - 6) * g.w) / g.h + 4 : 16,
+      R - 50,
+      y,
+      h,
+    );
     d.setFont("helvetica", "bold");
     d.setFontSize(titleSize || 22);
     d.setTextColor(...C.white);
@@ -1783,11 +1786,11 @@ function _invBuildBlankPDFDoc(styleId) {
     d.setFillColor(...C.accent);
     d.rect(X, 267.5, W, 0.6, "F");
     d.setFont("helvetica", "normal");
-    d.setFontSize(7.5);
     d.setTextColor(...C.muted);
-    const line = [bizName, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
+    const line = [bizName, "Owner: " + settings.bizOwner, settings.bizAddress, settings.bizPhone, settings.bizEmail, settings.bizWebsite]
       .filter(Boolean)
       .join("   |   ");
+    _invFitText(d, line, W, 7.5, 5.5);
     d.text(line, X + W / 2, 272, { align: "center" });
     d.setTextColor(...C.ink);
   };
@@ -1998,7 +2001,6 @@ function _invBuildBlankPDFDoc(styleId) {
     let tyy = totalRow("Total Labor", ty, { h: 5.6 });
     tyy = totalRow("Subtotal", tyy, { h: 5.6 });
     tyy = totalRow("Discount", tyy, { h: 5.6 });
-    tyy = totalRow(taxLabel, tyy, { h: 5.6 });
     tyy = totalRow("TOTAL", tyy, { h: 6, bold: true });
     d.setFont("helvetica", "normal");
     d.setFontSize(9);
@@ -2010,8 +2012,9 @@ function _invBuildBlankPDFDoc(styleId) {
     d.line(X, ty + 15.7, 132, ty + 15.7);
     d.text("Next service due:", X, ty + 24);
     d.line(X + 32, ty + 25.7, 132, ty + 25.7);
-    termsLine(X, tyy + 5, 124);
-    signatures(tyy + 11.5);
+    const fy = Math.max(tyy + 5, ty + 30);
+    termsLine(X, fy, 124);
+    signatures(fy + 6.5);
     footer();
     return d;
   }
@@ -2022,7 +2025,7 @@ function _invBuildBlankPDFDoc(styleId) {
     const bh = 27;
     box(X, y, W, bh, null);
     const ly = (i) => y + 8.5 + i * 8.2;
-    field("Customer name:", X + 3.5, ly(0), 92);
+    field("Bill to (name):", X + 3.5, ly(0), 92);
     field("Phone:", X + 100, ly(0), 46);
     field("Invoice #:", X + 150, ly(0), W - 153.5);
     field("Vehicle (Year / Make / Model / Engine):", X + 3.5, ly(1), 110);
@@ -2067,10 +2070,9 @@ function _invBuildBlankPDFDoc(styleId) {
     let tyy = totalRow("Total Labor", ty);
     tyy = totalRow("Subtotal", tyy);
     tyy = totalRow("Core / Deposit", tyy);
-    tyy = totalRow(taxLabel, tyy);
     tyy = totalRow("TOTAL", tyy, { bold: true });
     paymentBlock(ty, "Deposit paid:");
-    signatures(tyy + 7);
+    signatures(Math.max(tyy + 7, ty + 34));
     footer();
     return d;
   }
@@ -2078,7 +2080,7 @@ function _invBuildBlankPDFDoc(styleId) {
   /* A. Shop Work Order (default) */
   let y = header(24, "Shop Work Order") + 3.5;
   const bh = 36;
-  box(X, y, 94, bh, "Customer");
+  box(X, y, 94, bh, "Bill To");
   box(X + 98, y, W - 98, bh, "Vehicle");
   const ly = (i) => y + 12 + i * 7.0;
   field("Name:", X + 3.5, ly(0), 87);
@@ -2144,10 +2146,9 @@ function _invBuildBlankPDFDoc(styleId) {
   let tyy = totalRow("Total Labor", ty, { h: 5.2 });
   tyy = totalRow("Subtotal", tyy, { h: 5.2 });
   tyy = totalRow("Discount", tyy, { h: 5.2 });
-  tyy = totalRow(taxLabel, tyy, { h: 5.2 });
   tyy = totalRow("TOTAL", tyy, { h: 5.6, bold: true });
   paymentBlock(ty, "Amount paid:");
-  y = tyy + 4.5;
+  y = Math.max(tyy + 4.5, ty + 32);
   d.setFont("helvetica", "normal");
   d.setFontSize(8);
   d.setTextColor(...C.muted);
@@ -2571,7 +2572,7 @@ async function _invLookupRun(e) {
 }
 function invoiceSettingsCardHtml() {
   const e = getAppSettings();
-  return `\n    <div class="glass-card rounded-2xl p-6">\n      <h3 class="text-base font-bold text-white mb-5 flex items-center gap-2">\n        <i class="ph-bold ph-receipt text-cyan-400"></i> Invoicing\n      </h3>\n      <div class="space-y-3">\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default due period (days)</label>\n          <input id="inv_set_dueDays" type="number" min="1" value="${e.invoiceDueDays || 30}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default notes to customer</label>\n          <textarea id="inv_set_notes" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceNotes || "Thank you for your business!"}</textarea>\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default terms</label>\n          <textarea id="inv_set_terms" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceTerms || "Payment due within 30 days of invoice date."}</textarea>\n        </div>\n        <p class="text-[11px] text-slate-500">Business name, logo, phone, email, address, and tax rate come from your Business Profile above — invoices reuse those automatically.</p>\n        <button onclick="saveInvoiceSettings()" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white mt-1">Save Invoice Defaults</button>\n      </div>\n    </div>\n  `;
+  return `\n    <div class="glass-card rounded-2xl p-6">\n      <h3 class="text-base font-bold text-white mb-5 flex items-center gap-2">\n        <i class="ph-bold ph-receipt text-cyan-400"></i> Invoicing\n      </h3>\n      <div class="space-y-3">\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default due period (days)</label>\n          <input id="inv_set_dueDays" type="number" min="1" value="${e.invoiceDueDays || 30}" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default notes to customer</label>\n          <textarea id="inv_set_notes" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceNotes || "Thank you for your business!"}</textarea>\n        </div>\n        <div>\n          <label class="text-xs text-slate-400 mb-1 block">Default terms</label>\n          <textarea id="inv_set_terms" rows="2" class="glass-input w-full px-3 py-2.5 rounded-lg text-sm text-white">${e.invoiceTerms || "Payment due within 30 days of invoice date."}</textarea>\n        </div>\n        <p class="text-[11px] text-slate-500">Business name, logo, phone, email, and address come from your Business Profile above — invoices reuse those automatically.</p>\n        <button onclick="saveInvoiceSettings()" class="btn-primary w-full py-2.5 rounded-lg text-sm font-semibold text-white mt-1">Save Invoice Defaults</button>\n      </div>\n    </div>\n  `;
 }
 function saveInvoiceSettings() {
   (saveAppSettings({

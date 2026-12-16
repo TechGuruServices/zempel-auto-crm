@@ -11,6 +11,10 @@
   .header { background: linear-gradient(135deg, #1e3a5f, #0f766e); color: #fff; padding: 28px; }
   .header h1 { font-size: 22px; margin-bottom: 4px; }
   .header p { opacity: .85; font-size: 13px; }
+  .header .company { margin-top: 10px; font-size: 13px; line-height: 1.55; opacity: .95; }
+  .header .company strong { font-size: 15px; letter-spacing: .02em; }
+  .billto { margin-bottom: 20px; font-size: 14px; line-height: 1.55; }
+  .billto .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; }
   .body { padding: 28px; }
   .meta { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; color: #64748b; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
@@ -35,21 +39,35 @@
     var hash = location.hash.slice(1);
     if (!hash) throw new Error('No quote data');
     var q = JSON.parse(decodeURIComponent(escape(atob(hash))));
-    document.title = 'Quote ' + (q.id || '') + ' — Zempel Auto';
+    var co = q.company || {};
+    var company = {
+      bizName: co.bizName || 'ZEMPEL AUTO',
+      bizOwner: co.bizOwner || 'Darwin Zempel',
+      bizPhone: co.bizPhone || '(406) 529-8595',
+      bizEmail: co.bizEmail || 'darwinzempel@icloud.com',
+      bizAddress: co.bizAddress || '38742 Holt Dr Ravalli, MT 59863',
+      bizWebsite: co.bizWebsite || 'https://zempelauto.techguruofficial.us/'
+    };
+    document.title = 'Quote ' + (q.id || '') + ' — ' + company.bizName;
     var items = (q.items || []).map(function (it) {
       var qty = Number(it.qty || 1), price = Number(it.unitPrice || 0);
       return '<tr><td>' + esc(it.name || 'Item') + '<br><small style="color:#94a3b8">' + esc(it.desc || '') + '</small></td>' +
         '<td>' + qty + '</td><td>$' + (qty * price).toFixed(2) + '</td></tr>';
     }).join('');
     document.getElementById('app').innerHTML =
-      '<div class="quote"><div class="header"><h1>🔧 Zempel Auto</h1><p>Estimate / Quote ' + esc(q.id || '') + '</p></div>' +
-      '<div class="body"><div class="meta"><span><strong>Customer:</strong> ' + esc(q.customer || '—') + '</span><span>' + esc(q.date || '') + '</span></div>' +
+      '<div class="quote"><div class="header"><h1>🔧 ' + esc(company.bizName) + '</h1><p>Estimate / Quote ' + esc(q.id || '') + '</p>' +
+      '<div class="company"><strong>' + esc(company.bizName) + '</strong><br>Owner: ' + esc(company.bizOwner) + '<br>' +
+      esc(company.bizAddress) + '<br>' + esc(company.bizPhone) + ' · ' + esc(company.bizEmail) + '<br>' + esc(company.bizWebsite) + '</div></div>' +
+      '<div class="body"><div class="billto"><div class="label">Bill To</div><strong>' + esc(q.customer || '—') + '</strong>' +
+      (q.customerAddress ? '<br>' + esc(q.customerAddress) : '') +
+      (q.customerPhone ? '<br>' + esc(q.customerPhone) : '') + '</div>' +
+      '<div class="meta"><span></span><span>' + esc(q.date || '') + '</span></div>' +
       (q.vehicle ? '<div class="meta"><span><strong>Vehicle:</strong> ' + esc(q.vehicle) + '</span></div>' : '') +
       '<table><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead><tbody>' + items + '</tbody></table>' +
       '<div class="totals">' +
       (q.labor ? '<div><span>Labor</span><span>$' + Number(q.labor).toFixed(2) + '</span></div>' : '') +
       '<div class="grand"><span>Total</span><span>$' + Number(q.total || 0).toFixed(2) + '</span></div></div></div>' +
-      '<div class="footer">This estimate is valid for 30 days.<br>Questions? Call Zempel Auto.</div></div>' +
+      '<div class="footer">This estimate is valid for 30 days.<br>Questions? Call ' + esc(company.bizName) + ' at ' + esc(company.bizPhone) + '.</div></div>' +
       '<div class="actions"><a class="btn" href="javascript:window.print()">🖨️ Print / Save PDF</a></div>';
   } catch (e) {
     document.getElementById('app').innerHTML = '<div class="error"><h2>Invalid quote link</h2><p>This link appears to be broken or expired.</p></div>';
