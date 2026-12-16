@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { exactEbayListings, ebayStats } from './price-helpers.js';
 
 /**
  * ============================================================
@@ -16,7 +17,7 @@ import { z } from 'zod';
  *   POST  /auth/logout   Session revoke
  *   GET   /sync          Pull DB (ETag support)
  *   POST  /sync          Push DB (Zod validated)
- *   GET   /prices        Hardened price lookup
+ *   GET   /ebay-prices   eBay Browse exact-match pricing
  *   GET   /barcode       UPC/EAN -> product name, brand, part number (KV-cached)
  *   OPTIONS *            CORS preflight
  *
@@ -163,10 +164,13 @@ export default {
       // The PWA's frontend/auth.js shows a login screen and auto-attaches
       // `Authorization: Bearer <token>` to every worker request, so legitimate
       // clients are unaffected. Fails closed when JWT_SECRET is not configured.
+      if (url.pathname === '/v1/market-price' && request.method === 'GET') {
+        return handleMarketPrice(url, env, hdrs, ctx);
+      }
       if (url.pathname.startsWith('/v1/rockauto/')) {
         return handleRockAutoProxy(url, request, env, hdrs, ctx, clientIP);
       }
-      if (url.pathname === '/sync' || url.pathname === '/prices' || url.pathname === '/barcode') {
+      if (url.pathname === '/sync' || url.pathname === '/ebay-prices' || url.pathname === '/barcode') {
         const auth = await requireAuth(request, env, hdrs);
         if (auth.error) return auth.error;
         if (url.pathname === '/sync' && request.method === 'POST' && isReadOnlyRole(auth.user)) {
@@ -176,8 +180,8 @@ export default {
           if (request.method === 'GET') return handleSyncGet(env, request, hdrs);
           if (request.method === 'POST') return handleSyncPost(request, env, hdrs, auth.user, clientIP, ctx);
         }
-        if (url.pathname === '/prices' && request.method === 'GET') {
-          return handlePriceLookup(url, env, hdrs, ctx);
+        if (url.pathname === '/ebay-prices' && request.method === 'GET') {
+          return handleEbayPrices(url, env, hdrs, ctx);
         }
         if (url.pathname === '/barcode' && request.method === 'GET') {
           return handleBarcodeLookup(url, env, hdrs, ctx);
@@ -815,179 +819,116 @@ async function handleBarcodeLookup(url, env, hdrs, ctx) {
 }
 
 // ── GET /prices (Hardened, KV-cached) ────────────────────────
-async function handlePriceLookup(url, env, hdrs, ctx) {
+/* ── GET /ebay-prices (eBay Browse API, exact match only) ─────
+   OAuth client-credentials with EBAY_CLIENT_ID / EBAY_CLIENT_SECRET
+   worker secrets. No keys -> graceful {configured:false}, no calls.
+   Active listings only (Browse API has no sold history). */
+async function ebayToken(env, ctx) {
+  if (env.CRM_KV) {
+    const cached = await env.CRM_KV.get('ebay:token');
+    if (cached) return cached;
+  }
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch('https://api.ebay.com/identity/v1/oauth2/token', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Basic ' + btoa(`${ebayCreds(env).id}:${ebayCreds(env).secret}`),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials&scope=' + encodeURIComponent('https://api.ebay.com/oauth/api_scope'),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.access_token) return null;
+    if (env.CRM_KV) {
+      const ttl = Math.max(60, (Number(data.expires_in) || 7200) - 120);
+      ctx.waitUntil(env.CRM_KV.put('ebay:token', data.access_token, { expirationTtl: ttl }).catch(() => {}));
+    }
+    return data.access_token;
+  } catch { return null; } finally { clearTimeout(tid); }
+}
+
+/* Existing eBay keyset (barcode scan / market-price) — reuse the same
+   worker secrets, whichever alias they were set under. Names only here. */
+function ebayCreds(env) {
+  return {
+    id: env.EBAY_CLIENT_ID || env.EBAY_APP_ID || env.EBAY_CLIENTID || '',
+    secret: env.EBAY_CLIENT_SECRET || env.EBAY_CERT_ID || env.EBAY_CLIENTSECRET || '',
+  };
+}
+
+/* GET /v1/market-price — existing barcode-scan contract {average,count},
+   preserved so redeploying this worker never breaks price-fill.js. */
+async function handleMarketPrice(url, env, hdrs, ctx) {
   const partNumber = url.searchParams.get('partNumber');
   const brand = url.searchParams.get('brand') || '';
   if (!partNumber) return json({ error: 'partNumber query param required' }, hdrs, 400);
+  const res = await handleEbayPrices(url, env, hdrs, ctx);
+  const data = await res.clone().json().catch(() => null);
+  if (!data?.stats) return json({ average: null, count: 0, configured: !!data?.configured }, hdrs);
+  return json({ average: data.stats.mean, median: data.stats.avg, low: data.stats.low,
+    high: data.stats.high, count: data.stats.n, date: data.stats.date }, hdrs);
+}
 
-  // Check KV cache first (1h TTL)
-  if (env.CRM_KV) {
-    const cached = await env.CRM_KV.get(`price:${partNumber}`, 'json');
+async function handleEbayPrices(url, env, hdrs, ctx) {
+  const partNumber = url.searchParams.get('partNumber');
+  const brand = url.searchParams.get('brand') || '';
+  if (!partNumber) return json({ error: 'partNumber query param required' }, hdrs, 400);
+  const configured = !!(ebayCreds(env).id && ebayCreds(env).secret);
+  if (!configured) {
+    return json({ partNumber, brand: brand || null, configured: false, stats: null, listings: [],
+      hint: 'eBay credentials not found on the worker (expected the existing barcode/market-price keyset).' }, hdrs);
+  }
+  const forceRefresh = url.searchParams.get('refresh') === '1';
+  const cacheKey = `ebay:v1:${partNumber}:${brand.toUpperCase()}`;
+  if (env.CRM_KV && !forceRefresh) {
+    const cached = await env.CRM_KV.get(cacheKey, 'json');
     if (cached) return json(cached, { ...hdrs, 'X-Cache': 'HIT' });
   }
+  const token = await ebayToken(env, ctx);
+  if (!token) return json({ error: 'eBay authentication failed', configured: true, stats: null, listings: [] }, hdrs, 502);
 
-  // Parallel scraping with per-retailer timeout + CAPTCHA detection.
-  // (Was sequential with 2s delays — that pushed total latency past the
-  // frontend's AbortSignal timeout, so the Price Comparison live-lookup
-  // always failed. Parallel + capped at ~5s keeps it inside budget.)
-  const scrapers = [
-    () => scrapeRetailer('napa', `https://www.napaonline.com/en/search?q=${encodeURIComponent(partNumber)}`, parseNapa),
-    () => scrapeRetailer('autozone', `https://www.autozone.com/searchresult?searchText=${encodeURIComponent(partNumber)}`, parseAutozone),
-    () => scrapeRetailer('advance', `https://shop.advanceautoparts.com/find/${encodeURIComponent(partNumber)}`, parseAdvance),
-    () => scrapeRetailer('rockauto', `https://www.rockauto.com/en/partsearch/?partnum=${encodeURIComponent(partNumber)}`, parseRockAuto),
-  ];
+  const q = [brand, partNumber].filter(Boolean).join(' ');
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 12000);
+  let payload = null;
+  try {
+    const res = await fetch(
+      `https://api.ebay.com/buy/browse/v1/item_summary/search?q=${encodeURIComponent(q)}&limit=50&filter=${encodeURIComponent('buyingOptions:{FIXED_PRICE}')}`,
+      { headers: { 'Authorization': `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US' }, signal: ctrl.signal });
+    if (res.status === 429) return json({ error: 'eBay rate limit — try again later', configured: true, stats: null, listings: [] }, hdrs, 429);
+    if (!res.ok) return json({ error: `eBay search failed (${res.status})`, configured: true, stats: null, listings: [] }, hdrs, 502);
+    payload = await res.json().catch(() => null);
+  } catch {
+    return json({ error: 'eBay search timed out', configured: true, stats: null, listings: [] }, hdrs, 502);
+  } finally { clearTimeout(tid); }
 
-  const results = {};
-  let bestName = null;
-  const settled = await Promise.allSettled(scrapers.map(fn => fn()));
-  for (const s of settled) {
-    if (s.status === 'fulfilled' && s.value) {
-      results[s.value.retailer] = s.value.price;
-      if (s.value.name && !bestName) bestName = s.value.name;
-    }
-  }
-
-  const prices = {
-    partNumber,
-    name: bestName,
-    napa: results.napa || null,
-    autozone: results.autozone || null,
-    advance: results.advance || null,
-    rockauto: results.rockauto || null,
-    oreilly: null,
-    carquest: null,
-    fetchedAt: new Date().toISOString()
+  const listings = exactEbayListings(payload, partNumber, brand);
+  const out = {
+    partNumber, brand: brand || null, configured: true,
+    stats: ebayStats(listings),
+    listings: listings.slice(0, 10),
+    source: 'eBay Browse API (active listings, price + shipping)',
+    fetchedAt: new Date().toISOString(),
   };
-
-  // Cache in KV for 1 hour
   if (env.CRM_KV) {
-    ctx.waitUntil(env.CRM_KV.put(`price:${partNumber}`, JSON.stringify(prices), { expirationTtl: 3600 }));
+    ctx.waitUntil(env.CRM_KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 24 * 3600 }).catch(() => {}));
   }
-  // Persist to Neon asynchronously — merged with any existing row for this part.
-  // BUGFIX: this used to blind-overwrite the row with oreilly:null, carquest:null,
-  // and no ourPrice/ourCost at all (this endpoint doesn't scrape those retailers or
-  // know the shop's own price/cost). That record synced straight down to the
-  // frontend and crashed renderComparison() the moment the Price Comparison page
-  // tried to call .toFixed() on a null/undefined field. Merging preserves whatever
-  // was already known for this part and defaults anything still missing to 0.
+  // Persist eBay stats on the retailer_prices row; manual retailer prices untouched.
   ctx.waitUntil((async () => {
     try {
-      let existing = null;
-      const existingRows = await query(env, `SELECT data FROM retailer_prices WHERE part_number = $1`, [partNumber]);
-      if (existingRows.rows && existingRows.rows.length > 0) existing = existingRows.rows[0].data;
-
-      const merged = {
-        partNumber,
-        name: bestName || existing?.name || null,
-        rockauto: results.rockauto ?? existing?.rockauto ?? 0,
-        napa: results.napa ?? existing?.napa ?? 0,
-        autozone: results.autozone ?? existing?.autozone ?? 0,
-        advance: results.advance ?? existing?.advance ?? 0,
-        oreilly: existing?.oreilly ?? 0,   // not scraped by this endpoint — preserve prior value
-        carquest: existing?.carquest ?? 0, // not scraped by this endpoint — preserve prior value
-        ourPrice: existing?.ourPrice ?? 0,
-        ourCost: existing?.ourCost ?? 0,
-        fetchedAt: new Date().toISOString(),
-      };
-
+      const rows = await query(env, `SELECT data FROM retailer_prices WHERE part_number = $1`, [partNumber]);
+      const existing = rows.rows?.length ? rows.rows[0].data : { partNumber };
+      const merged = { ...existing, ebay: out.stats, ebayListings: out.listings, ebayConfigured: true, fetchedAt: out.fetchedAt };
       await query(env, `INSERT INTO retailer_prices (part_number, data, fetched_at) VALUES ($1, $2::jsonb, NOW())
         ON CONFLICT (part_number) DO UPDATE SET data = $2::jsonb, fetched_at = NOW()`,
         [partNumber, JSON.stringify(merged)]);
-    } catch (_e) { /* best-effort persistence; never fail the response over this */ }
+    } catch (_e) { /* best-effort */ }
   })());
-
-  return json(prices, { ...hdrs, 'Cache-Control': 'public, s-maxage=3600', 'X-Cache': 'MISS' });
-}
-
-// ── Hardened Scraper Core ────────────────────────────────────
-const CAPTCHA_SIGNATURES = ['g-recaptcha', 'cf-browser-verification', 'hCaptcha', 'captcha-delivery', 'challenge-form', 'px-captcha'];
-const SCRAPER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-
-async function scrapeRetailer(retailer, searchUrl, parser) {
-  const ctrl = new AbortController();
-  const tid = setTimeout(() => ctrl.abort(), 5000); // hard cap per retailer
-  let res;
-  try {
-    res = await fetch(searchUrl, {
-      headers: {
-        'User-Agent': SCRAPER_UA,
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Sec-Fetch-Dest': 'document',
-        'Sec-Fetch-Mode': 'navigate',
-        'Sec-Fetch-Site': 'none',
-      },
-      cf: { cacheTtl: 3600 },
-      signal: ctrl.signal,
-    });
-  } catch {
-    return null; // timeout / network failure for this retailer
-  } finally {
-    clearTimeout(tid);
-  }
-  if (!res.ok) return null;
-  const html = await res.text();
-
-  // CAPTCHA detection — bail early if blocked
-  for (const sig of CAPTCHA_SIGNATURES) {
-    if (html.toLowerCase().includes(sig.toLowerCase())) {
-      console.warn(`[Scraper:${retailer}] CAPTCHA detected, skipping`);
-      return null;
-    }
-  }
-
-  const result = parser(html);
-  return result ? { retailer, ...result } : null;
-}
-
-function parseNapa(html) {
-  // Only structured product prices. The old first-"$" fallback grabbed
-  // promo/shipping amounts (the $2.00 shown on every row) — never guess.
-  const nameMatch = html.match(/"name"\s*:\s*"([^"]+)"/);
-  const m = html.match(/"price"\s*:\s*"?([\d]+(?:\.[\d]{1,2})?)"?/);
-  let price = m ? parseFloat(m[1]) : null;
-  if (!(price > 0) || price === 2) price = null;
-  return { price, name: nameMatch ? nameMatch[1] : null };
-}
-
-function parseAutozone(html) {
-  let price = null, name = null;
-  const ndMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (ndMatch) {
-    try {
-      const data = JSON.parse(ndMatch[1]);
-      const products = data?.props?.pageProps?.products || data?.props?.pageProps?.initialData?.products || [];
-      if (products.length > 0) {
-        price = parseFloat(products[0]?.pricing?.finalPrice || products[0]?.price);
-        name = products[0]?.name || products[0]?.title;
-      }
-    } catch { /* parse error */ }
-  }
-  if (!price) {
-    const pm = html.match(/data-testid="price"[^>]*>\$?([\d.]+)/);
-    price = pm ? parseFloat(pm[1]) : null;
-  }
-  return { price, name };
-}
-
-function parseAdvance(html) {
-  const priceMatch = html.match(/"salePrice"\s*:\s*([\d.]+)/);
-  const nameMatch = html.match(/"name"\s*:\s*"([^"]+)"/);
-  return {
-    price: priceMatch ? parseFloat(priceMatch[1]) : null,
-    name: nameMatch ? nameMatch[1] : null
-  };
-}
-
-function parseRockAuto(html) {
-  const priceMatch = html.match(/<span[^>]*class="[^"]*ra-formatted-amount[^"]*"[^>]*>\$\s*([\d,]+\.[\d]{2})/i)
-    ; // no first-$ fallback: promo amounts are not part prices
-  const nameMatch = html.match(/<td[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i)
-    || html.match(/<span[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i);
-  return {
-    price: priceMatch ? parseFloat(priceMatch[1].replace(',', '')) : null,
-    name: nameMatch ? nameMatch[1].trim() : null
-  };
+  return json(out, { ...hdrs, 'X-Cache': 'MISS' });
 }
 
 // ── RockAuto Proxy (with built-in offline catalog fallback) ──

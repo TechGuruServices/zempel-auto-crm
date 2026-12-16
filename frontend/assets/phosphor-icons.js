@@ -6,6 +6,6 @@
   var link = document.createElement('link');
   link.rel = 'stylesheet';
   link.type = 'text/css';
-  link.href = '/assets/phosphor.css?v=3.7.28';
+  link.href = '/assets/phosphor.css?v=3.7.29';
   document.head.appendChild(link);
 })();

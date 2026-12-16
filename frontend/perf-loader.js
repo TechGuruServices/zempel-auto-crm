@@ -1,4 +1,4 @@
-/* PerfLoader v3.7.28 — lazy module loading.
+/* PerfLoader v3.7.29 — lazy module loading.
  * Before: 8 patch modules (~45KB) loaded immediately on DOMContentLoaded and
  * scanner.js (19KB) on every visit, competing with first paint on mobile.
  * Now: view modules load on navigate, scanner.js loads on first scan tap,
@@ -14,9 +14,9 @@
     sales: ['quick-sale.js'],
     customers: [],
     vehicles: ['vehicle-timeline.js'],
-    comparison: ['price-sync.js?v=3.7.28'],
+    comparison: ['price-sync.js?v=3.7.29'],
     settings: ['db-backup.js'],
-    default: ['quote-share.js?v=3.7.28', 'inline-edit.js?v=3.7.28']
+    default: ['quote-share.js?v=3.7.29', 'inline-edit.js?v=3.7.29']
   };
   var IDLE_MODULES = ['sync-status.js', 'offline-queue.js', 'error-tracker.js',
     'price-fill.js', 'scanner-fix.js', 'settings-sync-fix.js', 'password-fix.js'];
