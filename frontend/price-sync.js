@@ -1,1 +1,98 @@
-!function(){"use strict";function e(){try{return"function"==typeof window.getDB?window.getDB():null}catch(e){return null}}function t(e){if("function"==typeof window.saveDB)window.saveDB(e);else try{localStorage.setItem("partscommand_db",JSON.stringify(e))}catch(e){}}function n(e,t){"function"==typeof window.showToast&&window.showToast(e,t||"success")}async function r(e){var t=function(){try{return localStorage.getItem("partscommand_token")||sessionStorage.getItem("partscommand_token")||""}catch(e){return""}}(),n={};t&&(n.Authorization="Bearer "+t);var r=await fetch("https://parts-command-api.techguruofficial.workers.dev/prices?partNumber="+encodeURIComponent(e),{headers:n});if(!r.ok)throw new Error("Price fetch failed: "+r.status);return r.json()}function i(){if("function"==typeof window.openAddRetailerPrice){var e=window.openAddRetailerPrice;window.openAddRetailerPrice=function(){e.call(this),setTimeout(function(){var e=document.querySelector('select[name="partNumber"]');if(e&&!e.dataset.liveBound){e.dataset.liveBound="1";var t=document.createElement("button");t.type="button",t.className="mt-2 w-full py-2.5 rounded-lg text-sm font-medium text-cyan-400 border border-cyan-400/30 hover:bg-cyan-400/10 flex items-center justify-center gap-2",t.innerHTML="🔄 Fetch Live Prices",t.onclick=async function(){var i=e.value;if(i){t.disabled=!0,t.innerHTML="⏳ Fetching...";try{var o=await r(i),a=e.closest("form");if(!a)return;var c=0;["rockauto","oreilly","napa","autozone","advance","carquest"].forEach(function(e){var t=a.querySelector('input[name="'+e+'"]');t&&null!=o[e]&&Number(o[e])>0&&(t.value=Number(o[e]).toFixed(2),c++)}),o.name?n("Found "+c+" live prices for "+i,"success"):n(c?"Updated "+c+" prices":"No live prices found",c?"success":"warning")}catch(e){n("Failed to fetch prices","danger")}t.disabled=!1,t.innerHTML="🔄 Fetch Live Prices"}else n("Select a part first","warning")},e.parentNode.appendChild(t)}},300)}}else setTimeout(i,2e3)}function o(){i(),new MutationObserver(function(){var i=document.querySelector("table");i&&document.body.textContent.includes("Price Comparison")&&i.querySelectorAll("tbody tr").forEach(function(i){if(!i.dataset.refreshBtn){var o=i.querySelectorAll("td");if(o.length){var a=o[0].textContent.trim();if(a){i.dataset.refreshBtn="1";var c=o[o.length-1],s=document.createElement("button");s.className="ml-2 text-cyan-400 hover:text-cyan-300 text-xs",s.innerHTML="🔄",s.title="Refresh live prices for "+a,s.onclick=async function(i){i.stopPropagation(),s.innerHTML="⏳";try{var o=await r(a),c=e();if(!c)return;var u=(c.retailerPrices||[]).find(function(e){return e.partNumber===a});u&&(["rockauto","oreilly","napa","autozone","advance","carquest"].forEach(function(e){null!=o[e]&&Number(o[e])>0&&(u[e]=Number(o[e]))}),u.lastFetched=(new Date).toISOString(),t(c),n("Prices updated for "+a,"success"),"function"==typeof window.renderView&&window.renderView())}catch(e){n("Fetch failed","danger")}s.innerHTML="🔄"},c.appendChild(s)}}}})}).observe(document.body,{childList:!0,subtree:!0}),new MutationObserver(function(){clearTimeout(window._pcPriceSyncT),window._pcPriceSyncT=setTimeout(function(){if(!document.getElementById("pc-refresh-all-prices")){var i=document.querySelector('button[onclick*="openAddRetailerPrice"]');if(i&&i.parentNode){var o=document.createElement("button");o.id="pc-refresh-all-prices",o.className="glass-input px-4 py-2.5 rounded-lg text-sm text-cyan-300 hover:text-white flex items-center gap-2 whitespace-nowrap border border-cyan-400/30",o.innerHTML="🔄 Refresh All Live",o.onclick=async function(){var i=e();if(i&&(i.retailerPrices||[]).length){o.disabled=!0;for(var a=i.retailerPrices.length,c=0,s=0;s<i.retailerPrices.length;s++){var u=i.retailerPrices[s];o.innerHTML="⏳ "+(s+1)+"/"+a;try{var d=await r(u.partNumber);["rockauto","oreilly","napa","autozone","advance","carquest"].forEach(function(e){null!=d[e]&&Number(d[e])>0&&(u[e]=Number(d[e]))}),u.lastFetched=(new Date).toISOString(),c++}catch(e){}await new Promise(function(e){setTimeout(e,500)})}t(i),o.disabled=!1,o.innerHTML="🔄 Refresh All Live",n("Refreshed "+c+"/"+a+" parts","success"),"function"==typeof window.renderView&&window.renderView()}else n("No parts to refresh","warning")},i.parentNode.insertBefore(o,i.nextSibling)}}},800)}).observe(document.body,{childList:!0,subtree:!0})}"loading"===document.readyState?document.addEventListener("DOMContentLoaded",function(){setTimeout(o,1500)}):setTimeout(o,1500),window.pcFetchLivePrices=r,console.log("[PriceSync] Initialized")}();
+/* PriceSync v3.7.28 — live competitor refresh.
+   Real prices only: a fetched value is stored only when > 0 and not the
+   known $2.00 placeholder the old NAPA parser produced. O'Reilly/Carquest
+   have no live source in the /prices endpoint, so they are never written
+   here (manual entry only). */
+(function(){
+'use strict';
+var RETAILERS=['rockauto','napa','autozone','advance'];
+function db(){try{return window.getDB()}catch(e){return null}}
+function save(d){if(window.saveDB)window.saveDB(d)}
+function toast(m,t){if(window.showToast)window.showToast(m,t||'success')}
+function clean(v,manual){v=Number(v)||0;if(v<=0)return 0;if(v===2&&!manual)return 0;return v}
+async function fetchPrices(pn){
+  var tok='';try{tok=localStorage.getItem('partscommand_token')||sessionStorage.getItem('partscommand_token')||''}catch(e){}
+  var h={};if(tok)h.Authorization='Bearer '+tok;
+  var r=await fetch('https://parts-command-api.techguruofficial.workers.dev/prices?partNumber='+encodeURIComponent(pn),{headers:h});
+  if(!r.ok)throw new Error('Price fetch failed: '+r.status);
+  return r.json();
+}
+function apply(row,data){
+  var found=0;
+  RETAILERS.forEach(function(k){var v=clean(data[k],row.manualPrices);if(v>0){row[k]=v;found++}});
+  if(found){row.lastFetched=new Date().toISOString();row.fetchedAt=row.lastFetched;row.source='live'}
+  return found;
+}
+function enhanceAddForm(){
+  if(typeof window.openAddRetailerPrice!=='function'){setTimeout(enhanceAddForm,2000);return}
+  if(window.openAddRetailerPrice.__pcSync)return;
+  var orig=window.openAddRetailerPrice;
+  window.openAddRetailerPrice=function(){
+    orig.call(this);
+    setTimeout(function(){
+      var sel=document.querySelector('select[name="partNumber"]');
+      if(!sel||sel.dataset.liveBound)return;sel.dataset.liveBound='1';
+      var b=document.createElement('button');b.type='button';
+      b.className='mt-2 w-full py-2.5 rounded-lg text-sm font-medium text-cyan-400 border border-cyan-400/30 min-h-[44px]';
+      b.textContent='Fetch Live Prices (RockAuto/NAPA/AutoZone/Advance)';
+      b.onclick=async function(){
+        if(!sel.value){toast('Select a part first','warning');return}
+        b.disabled=true;b.textContent='Fetching...';
+        try{
+          var data=await fetchPrices(sel.value),form=sel.closest('form'),c=0;
+          RETAILERS.forEach(function(k){var inp=form&&form.querySelector('input[name="'+k+'"]');var v=clean(data[k],false);if(inp&&v>0){inp.value=v.toFixed(2);c++}});
+          toast(c?('Found '+c+' live price'+(c>1?'s':'')+' for '+sel.value):'No live prices found — enter prices manually',c?'success':'warning');
+        }catch(e){toast('Failed to fetch prices','danger')}
+        b.disabled=false;b.textContent='Fetch Live Prices (RockAuto/NAPA/AutoZone/Advance)';
+      };
+      sel.parentNode.appendChild(b);
+    },300);
+  };
+  window.openAddRetailerPrice.__pcSync=true;
+}
+function addRefreshButtons(){
+  if(!document.body.textContent.includes('Price Comparison'))return;
+  var addBtn=document.querySelector('button[onclick*="openAddRetailerPrice"]');
+  if(addBtn&&addBtn.parentNode&&!document.getElementById('pc-refresh-all-prices')){
+    var b=document.createElement('button');b.id='pc-refresh-all-prices';
+    b.className='glass-input px-4 py-2.5 rounded-lg text-sm text-cyan-300 flex items-center gap-2 whitespace-nowrap border border-cyan-400/30 min-h-[44px]';
+    b.textContent='Refresh All Live';
+    b.onclick=async function(){
+      var d=db();if(!d||!(d.retailerPrices||[]).length){toast('No parts to refresh','warning');return}
+      b.disabled=true;var updated=0;
+      for(var i=0;i<d.retailerPrices.length;i++){
+        var row=d.retailerPrices[i];b.textContent='Refreshing '+(i+1)+'/'+d.retailerPrices.length;
+        try{if(apply(row,await fetchPrices(row.partNumber)))updated++}catch(e){}
+        await new Promise(function(r){setTimeout(r,400)});
+      }
+      save(d);b.disabled=false;b.textContent='Refresh All Live';
+      toast(updated?('Updated live prices for '+updated+' part(s)'):'No live prices found — prices unchanged',updated?'success':'warning');
+      if(window.renderView)window.renderView();
+    };
+    addBtn.parentNode.insertBefore(b,addBtn.nextSibling);
+  }
+  document.querySelectorAll('table tbody tr').forEach(function(tr){
+    if(tr.dataset.refreshBtn)return;
+    var mono=tr.querySelector('.font-mono');if(!mono)return;
+    var pn=mono.textContent.trim();if(!pn)return;
+    tr.dataset.refreshBtn='1';
+    var btn=document.createElement('button');
+    btn.className='ml-2 text-cyan-400 text-xs underline min-h-[44px] px-1';btn.textContent='Refresh';
+    btn.title='Refresh live prices for '+pn;
+    btn.onclick=async function(ev){
+      ev.stopPropagation();btn.textContent='...';
+      try{
+        var d=db(),row=d&&(d.retailerPrices||[]).find(function(x){return x.partNumber===pn});
+        if(row){var found=apply(row,await fetchPrices(pn));save(d);
+          toast(found?('Prices updated for '+pn):('No live prices found for '+pn),found?'success':'warning');
+          if(window.renderView)window.renderView();return}
+      }catch(e){toast('Fetch failed','danger')}
+      btn.textContent='Refresh';
+    };
+    mono.parentNode.appendChild(btn);
+  });
+}
+function init(){enhanceAddForm();new MutationObserver(function(){clearTimeout(window._pcPriceSyncT);window._pcPriceSyncT=setTimeout(addRefreshButtons,500)}).observe(document.body,{childList:true,subtree:true});addRefreshButtons()}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(init,800)});else setTimeout(init,800);
+window.pcFetchLivePrices=fetchPrices;
+})();

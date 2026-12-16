@@ -698,14 +698,14 @@ button[class*="p-1.5"]{min-width:44px;min-height:44px;display:inline-flex;align-
   .rockauto-add-btn{min-width:56px;width:100%}
 }
 
-/* Invoice modal fixes (v3.7.27): date inputs never exceed modal;
+/* Invoice modal fixes (v3.7.28): date inputs never exceed modal;
    detail preview solid matte like editor. */
 #modalContent .inv-grid,#modalContent .inv-field{min-width:0;max-width:100%}
 #modalContent input.inv-input[type="date"]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}
 #modalContent.inv-modal-opaque,#modalContent:has(.inv-editor),#modalContent:has(.inv-detail){background:linear-gradient(180deg,rgb(24,34,58),rgb(14,21,38))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.light-mode #modalContent.inv-modal-opaque,html.light-mode #modalContent:has(.inv-editor),html.light-mode #modalContent:has(.inv-detail){background:rgb(255,255,255)!important}
 
-/* ---------- Invoice payment method (v3.7.27) ---------- */
+/* ---------- Invoice payment method (v3.7.28) ---------- */
 .inv-pay-field-wrap{border:1px solid var(--stroke-2);border-radius:16px;padding:14px;background:rgba(255,255,255,.03);display:grid;grid-template-columns:1fr;gap:14px}
 @media(min-width:640px){.inv-pay-field-wrap{grid-template-columns:1.4fr 1fr}}
 .inv-field-disabled{opacity:.55}
@@ -721,7 +721,7 @@ html.light-mode .inv-pay-hint-error{color:#b91c1c!important}
 .inv-mark-paid-btn{min-height:48px;padding:10px 18px;border-radius:12px;font-size:14px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
 .inv-pay-change-btn{min-height:44px;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:650;cursor:pointer}
 
-/* ---------- Dashboard invoice close-out (v3.7.27) ---------- */
+/* ---------- Dashboard invoice close-out (v3.7.28) ---------- */
 .dash-co-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .dash-co-count{background:rgba(34,211,238,.16);color:#67e8f9;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700}
 html.light-mode .dash-co-count{background:rgba(8,145,178,.14);color:#0e7490}
@@ -754,7 +754,7 @@ html.light-mode .dash-co-viewall{color:#0e7490}
   .dash-co-pay{order:3;flex:1 1 100%;justify-content:center}
 }
 
-/* ---------- Sales & Estimates roomy forms (v3.7.27) ---------- */
+/* ---------- Sales & Estimates roomy forms (v3.7.28) ---------- */
 #modalContent:has(#estimateLines),#modalContent:has(#pcSaleLines){max-width:840px}
 #modalContent form:has(#estimateLines) input,#modalContent form:has(#estimateLines) select,
 #modalContent form:has(#pcSaleLines) input,#modalContent form:has(#pcSaleLines) select{

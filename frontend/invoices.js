@@ -45,7 +45,7 @@ function _invTotals(e) {
     ),
     i = t + n,
     o = Math.max(0, i - (Number(e.discount) || 0));
-  // Montana has 0% sales tax (v3.7.27): stored taxRate is preserved
+  // Montana has 0% sales tax (v3.7.28): stored taxRate is preserved
   // on old records for compatibility but never added or displayed.
   return { subtotal: t, laborTotal: n, preTax: i, tax: 0, total: o };
 }
@@ -75,7 +75,7 @@ function _invStatusBadge(e) {
   };
   return `<span class="badge ${t[e] || t.draft}">${(e || "draft").charAt(0).toUpperCase() + (e || "draft").slice(1)}</span>`;
 }
-/* Invoice dates (v3.7.27): invoiceDate = date received/issued,
+/* Invoice dates (v3.7.28): invoiceDate = date received/issued,
    dueDate, paidAt = date paid. Stored as local YYYY-MM-DD so the
    calendar day never shifts across timezones; legacy paidAt ISO
    timestamps are read as their local calendar day. */
@@ -116,7 +116,7 @@ function _invFmtDate(e, long) {
     long ? { year: "numeric", month: "long", day: "numeric" } : undefined,
   );
 }
-/* ---- Payment method (v3.7.27) ----
+/* ---- Payment method (v3.7.28) ----
    Stored as invoice.paymentMethod (string) + invoice.paidAt (YYYY-MM-DD).
    Backend stores invoices as passthrough JSONB, so the field syncs
    without a schema change. Empty string = not recorded. */
@@ -1041,7 +1041,7 @@ const INV_PDF = {
   zebra: [236, 240, 243],
   muted: [110, 116, 122],
 };
-/* Company header block (v3.7.27): Business Profile at print time,
+/* Company header block (v3.7.28): Business Profile at print time,
    exact Zempel defaults only where a profile field is blank. */
 const _INV_COMPANY_DEFAULTS = {
   bizName: "ZEMPEL AUTO",
@@ -1084,7 +1084,7 @@ function _invFitText(e, t, n, i, o) {
     ((i -= 0.5), e.setFontSize(i));
   return i;
 }
-/* ---- Filled invoice print (v3.7.27): roomy itemized US Letter layout.
+/* ---- Filled invoice print (v3.7.28): roomy itemized US Letter layout.
    Blank handwriting styles keep their original geometry below. ---- */
 function _invBuildFilledPDFDoc(e) {
   const t = INV_PDF;
@@ -1762,8 +1762,8 @@ function generateInvoicePDF(e, t) {
    All blank/handwriting, one letter page, exact Zempel branding.
    Company header (name/owner/address/phone/email/website) comes
    from Business Profile settings with exact Zempel defaults where a
-   field is blank (v3.7.27). No sales tax line:
-   Montana is 0% (v3.7.27). */
+   field is blank (v3.7.28). No sales tax line:
+   Montana is 0% (v3.7.28). */
 const INV_BLANK_STYLES = [
   {
     id: "work-order",

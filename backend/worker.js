@@ -941,10 +941,12 @@ async function scrapeRetailer(retailer, searchUrl, parser) {
 }
 
 function parseNapa(html) {
+  // Only structured product prices. The old first-"$" fallback grabbed
+  // promo/shipping amounts (the $2.00 shown on every row) — never guess.
   const nameMatch = html.match(/"name"\s*:\s*"([^"]+)"/);
-  const jsonLdMatch = html.match(/"price"\s*:\s*"?([\d.]+)"?/);
-  const priceMatch = html.match(/\$\s*([\d,]+\.[\d]{2})/);
-  const price = jsonLdMatch ? parseFloat(jsonLdMatch[1]) : (priceMatch ? parseFloat(priceMatch[1].replace(',', '')) : null);
+  const m = html.match(/"price"\s*:\s*"?([\d]+(?:\.[\d]{1,2})?)"?/);
+  let price = m ? parseFloat(m[1]) : null;
+  if (!(price > 0) || price === 2) price = null;
   return { price, name: nameMatch ? nameMatch[1] : null };
 }
 
@@ -979,7 +981,7 @@ function parseAdvance(html) {
 
 function parseRockAuto(html) {
   const priceMatch = html.match(/<span[^>]*class="[^"]*ra-formatted-amount[^"]*"[^>]*>\$\s*([\d,]+\.[\d]{2})/i)
-    || html.match(/\$\s*([\d,]+\.[\d]{2})/);
+    ; // no first-$ fallback: promo amounts are not part prices
   const nameMatch = html.match(/<td[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i)
     || html.match(/<span[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i);
   return {
