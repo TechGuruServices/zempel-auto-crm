@@ -1,4 +1,4 @@
-/* Quote share link (v3.7.29): payload carries the company header
+/* Quote share link (v3.7.30): payload carries the company header
    block from Business Profile (exact Zempel defaults where blank)
    so the printed quote always shows shop name/owner/address/phone. */
 (function () {

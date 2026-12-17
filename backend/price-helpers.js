@@ -1,4 +1,4 @@
-/* eBay-only competitor pricing helpers (v3.7.29).
+/* eBay-only competitor pricing helpers (v3.7.30).
    Exact match = normalized part number appears in the listing title
    (and brand, when known). No invented prices; no match = null stats. */
 export const normPart = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -26,15 +26,17 @@ export function exactEbayListings(payload, partNumber, brand) {
   const want = normPart(partNumber);
   const wantBrand = normText(brand);
   if (!want) return [];
-  return (payload?.itemSummaries || [])
-    .filter(it => {
-      const title = String(it?.title || '');
-      if (EXCLUDE.test(title)) return false;
-      const nt = normText(title);
-      if (!nt.includes(want)) return false;
-      if (wantBrand && !nt.includes(wantBrand)) return false;
-      return true;
-    })
+  const partMatches = (payload?.itemSummaries || []).filter(it => {
+    const title = String(it?.title || '');
+    return !EXCLUDE.test(title) && normText(title).includes(want);
+  });
+  // Brand is a preference, not a hard gate: many exact part-# listings omit
+  // the brand from the title (the deployed /v1/market-price query that
+  // returned n=25 for 515063 does not require it). Prefer brand matches;
+  // fall back to exact part-# matches rather than reporting no match.
+  const brandMatches = wantBrand
+    ? partMatches.filter(it => normText(it?.title).includes(wantBrand)) : partMatches;
+  return (brandMatches.length ? brandMatches : partMatches)
     .map(ebayListing).filter(Boolean)
     .sort((a, b) => a.total - b.total);
 }

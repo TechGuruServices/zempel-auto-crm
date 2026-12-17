@@ -167,10 +167,33 @@ export default {
       if (url.pathname === '/v1/market-price' && request.method === 'GET') {
         return handleMarketPrice(url, env, hdrs, ctx);
       }
+      if (url.pathname === '/push/subscribe' && request.method === 'POST') {
+        const auth = await requireAuth(request, env, hdrs);
+        if (auth.error) return auth.error;
+        return handlePushSubscribe(request, env, hdrs, auth.user);
+      }
+      if (url.pathname === '/v1/parts/search' && request.method === 'GET') {
+        const q = url.searchParams.get('q') || '';
+        const searchUrl = new URL(url.toString());
+        searchUrl.pathname = '/v1/rockauto/search';
+        searchUrl.search = `?q=${encodeURIComponent(q)}`;
+        const res = await handleRockAutoProxy(searchUrl, request, env, hdrs, ctx, clientIP);
+        if (!res.ok) return res;
+        const data = await res.json().catch(() => ({}));
+        const rows = (data.results || data.parts || []).map((r) => ({
+          description: r.description || r.name || '',
+          partNumber: r.partNumber || r.part_number || '',
+          brand: r.brand || '',
+          supplier: 'RockAuto',
+          price: r.price ? parseFloat(String(r.price).replace(/[^0-9.]/g, '')) || 0 : 0,
+          available: !!r.price
+        })).filter((r) => r.partNumber);
+        return json({ results: rows, source: data.source || 'live-rockauto', fetchedAt: new Date().toISOString() }, hdrs);
+      }
       if (url.pathname.startsWith('/v1/rockauto/')) {
         return handleRockAutoProxy(url, request, env, hdrs, ctx, clientIP);
       }
-      if (url.pathname === '/sync' || url.pathname === '/ebay-prices' || url.pathname === '/barcode') {
+      if (url.pathname === '/sync' || url.pathname === '/ebay-prices' || url.pathname === '/barcode' || url.pathname === '/prices') {
         const auth = await requireAuth(request, env, hdrs);
         if (auth.error) return auth.error;
         if (url.pathname === '/sync' && request.method === 'POST' && isReadOnlyRole(auth.user)) {
@@ -183,6 +206,7 @@ export default {
         if (url.pathname === '/ebay-prices' && request.method === 'GET') {
           return handleEbayPrices(url, env, hdrs, ctx);
         }
+        if (url.pathname === '/prices' && request.method === 'GET') return handlePriceLookup(url, env, hdrs, ctx);
         if (url.pathname === '/barcode' && request.method === 'GET') {
           return handleBarcodeLookup(url, env, hdrs, ctx);
         }
@@ -883,7 +907,7 @@ async function handleEbayPrices(url, env, hdrs, ctx) {
       hint: 'eBay credentials not found on the worker (expected the existing barcode/market-price keyset).' }, hdrs);
   }
   const forceRefresh = url.searchParams.get('refresh') === '1';
-  const cacheKey = `ebay:v1:${partNumber}:${brand.toUpperCase()}`;
+  const cacheKey = `ebay:v2:${partNumber}:${brand.toUpperCase()}`;
   if (env.CRM_KV && !forceRefresh) {
     const cached = await env.CRM_KV.get(cacheKey, 'json');
     if (cached) return json(cached, { ...hdrs, 'X-Cache': 'HIT' });
@@ -897,7 +921,7 @@ async function handleEbayPrices(url, env, hdrs, ctx) {
   let payload = null;
   try {
     const res = await fetch(
-      `https://api.ebay.com/buy/browse/v1/item_summary/search?q=${encodeURIComponent(q)}&limit=50&filter=${encodeURIComponent('buyingOptions:{FIXED_PRICE}')}`,
+      `https://api.ebay.com/buy/browse/v1/item_summary/search?q=${encodeURIComponent(q)}&limit=100&filter=${encodeURIComponent('buyingOptions:{FIXED_PRICE}')}`,
       { headers: { 'Authorization': `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US' }, signal: ctrl.signal });
     if (res.status === 429) return json({ error: 'eBay rate limit — try again later', configured: true, stats: null, listings: [] }, hdrs, 429);
     if (!res.ok) return json({ error: `eBay search failed (${res.status})`, configured: true, stats: null, listings: [] }, hdrs, 502);
@@ -1229,6 +1253,120 @@ async function handleRockAutoProxy(url, request, env, hdrs, ctx, clientIP) {
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ── Schema Bootstrap ─────────────────────────────────────────
+// ── Ported from deployed worker (2026-12-15): /prices, /push/subscribe ──
+async function handlePriceLookup(url, env, hdrs, ctx) {
+  const partNumber = url.searchParams.get('partNumber');
+  if (!partNumber) return json({ error: 'partNumber query param required' }, hdrs, 400);
+  if (env.CRM_KV) {
+    const cached = await env.CRM_KV.get(`price:${partNumber}`, 'json').catch(() => null);
+    if (cached) return json(cached, { ...hdrs, 'X-Cache': 'HIT' });
+  }
+  const scrapers = [
+    () => scrapeRetailer('napa', `https://www.napaonline.com/en/search?q=${encodeURIComponent(partNumber)}`, parseNapa),
+    () => scrapeRetailer('autozone', `https://www.autozone.com/searchresult?searchText=${encodeURIComponent(partNumber)}`, parseAutozone),
+    () => scrapeRetailer('advance', `https://shop.advanceautoparts.com/find/${encodeURIComponent(partNumber)}`, parseAdvance),
+    () => scrapeRetailer('rockauto', `https://www.rockauto.com/en/partsearch/?partnum=${encodeURIComponent(partNumber)}`, parseRockAuto)
+  ];
+  const results = {};
+  let bestName = null;
+  const SITE_NAMES = /^(napa auto parts|autozone|advance auto parts|rockauto(\.com)?|o'?reilly.*|carquest.*)$/i;
+  const settled = await Promise.allSettled(scrapers.map((fn) => fn()));
+  for (const st of settled) {
+    if (st.status === 'fulfilled' && st.value && st.value.price != null && Number(st.value.price) > 0) {
+      results[st.value.retailer] = Number(st.value.price);
+      if (st.value.name && !bestName && !SITE_NAMES.test(String(st.value.name).trim())) bestName = st.value.name;
+    }
+  }
+  const prices = {
+    partNumber, name: bestName,
+    napa: results.napa || null, autozone: results.autozone || null,
+    advance: results.advance || null, rockauto: results.rockauto || null,
+    oreilly: null, carquest: null,
+    fetchedAt: new Date().toISOString(), sources: Object.keys(results)
+  };
+  if (!Object.keys(results).length) prices.note = 'Retailer sites blocked the lookup (bot protection) or had no match. Enter competitor prices manually on the Price Comparison page.';
+  if (env.CRM_KV) ctx.waitUntil(env.CRM_KV.put(`price:${partNumber}`, JSON.stringify(prices), { expirationTtl: 3600 }).catch(() => {}));
+  ctx.waitUntil((async () => {
+    try {
+      let existing = null;
+      const existingRows = await query(env, 'SELECT data FROM retailer_prices WHERE part_number = $1', [partNumber]);
+      if (existingRows.rows && existingRows.rows.length > 0) existing = existingRows.rows[0].data;
+      const merged = {
+        partNumber, name: bestName || existing?.name || null,
+        rockauto: results.rockauto ?? existing?.rockauto ?? 0,
+        napa: results.napa ?? existing?.napa ?? 0,
+        autozone: results.autozone ?? existing?.autozone ?? 0,
+        advance: results.advance ?? existing?.advance ?? 0,
+        oreilly: existing?.oreilly ?? 0, carquest: existing?.carquest ?? 0,
+        ourPrice: existing?.ourPrice ?? 0, ourCost: existing?.ourCost ?? 0,
+        fetchedAt: new Date().toISOString()
+      };
+      await query(env, `INSERT INTO retailer_prices (part_number, data, fetched_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (part_number) DO UPDATE SET data = $2::jsonb, fetched_at = NOW()`, [partNumber, JSON.stringify(merged)]);
+    } catch (_e) {}
+  })());
+  return json(prices, { ...hdrs, 'Cache-Control': 'public, s-maxage=3600', 'X-Cache': 'MISS' });
+}
+const CAPTCHA_SIGNATURES = ['g-recaptcha', 'cf-browser-verification', 'hCaptcha', 'captcha-delivery', 'challenge-form', 'px-captcha'];
+const SCRAPER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+async function scrapeRetailer(retailer, searchUrl, parser) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 5000);
+  let res;
+  try {
+    res = await fetch(searchUrl, { headers: { 'User-Agent': SCRAPER_UA, 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none' }, cf: { cacheTtl: 3600 }, signal: ctrl.signal });
+  } catch { return null; } finally { clearTimeout(tid); }
+  if (!res.ok) return null;
+  const html = await res.text();
+  for (const sig of CAPTCHA_SIGNATURES) {
+    if (html.toLowerCase().includes(sig.toLowerCase())) { console.warn(`[Scraper:${retailer}] CAPTCHA detected, skipping`); return null; }
+  }
+  const result = parser(html);
+  return result ? { retailer, ...result } : null;
+}
+// v3.7.28 guard: structured price only, reject $2.00 placeholder (no first-$ fallback)
+function parseNapa(html) {
+  const nameMatch = html.match(/"name"\s*:\s*"([^"]+)"/);
+  const m = html.match(/"price"\s*:\s*"?([\d.]+)"?/);
+  let price = m ? parseFloat(m[1]) : null;
+  if (price === 2) price = null;
+  return { price, name: nameMatch ? nameMatch[1] : null };
+}
+function parseAutozone(html) {
+  let price = null, name = null;
+  const ndMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (ndMatch) {
+    try {
+      const data = JSON.parse(ndMatch[1]);
+      const products = data?.props?.pageProps?.products || data?.props?.pageProps?.initialData?.products || [];
+      if (products.length > 0) { price = parseFloat(products[0]?.pricing?.finalPrice || products[0]?.price); name = products[0]?.name || products[0]?.title; }
+    } catch {}
+  }
+  if (!price) { const pm = html.match(/data-testid="price"[^>]*>\$?([\d.]+)/); price = pm ? parseFloat(pm[1]) : null; }
+  return { price, name };
+}
+function parseAdvance(html) {
+  const priceMatch = html.match(/"salePrice"\s*:\s*([\d.]+)/);
+  const nameMatch = html.match(/"name"\s*:\s*"([^"]+)"/);
+  return { price: priceMatch ? parseFloat(priceMatch[1]) : null, name: nameMatch ? nameMatch[1] : null };
+}
+function parseRockAuto(html) {
+  const priceMatch = html.match(/<span[^>]*class="[^"]*ra-formatted-amount[^"]*"[^>]*>\$\s*([\d,]+\.[\d]{2})/i);
+  const nameMatch = html.match(/<td[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i) || html.match(/<span[^>]*class="[^"]*partdesc[^"]*"[^>]*>([^<]+)/i);
+  return { price: priceMatch ? parseFloat(priceMatch[1].replace(',', '')) : null, name: nameMatch ? nameMatch[1].trim() : null };
+}
+async function handlePushSubscribe(request, env, hdrs, user) {
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, hdrs, 400); }
+  if (!body.subscription || !body.subscription.endpoint) return json({ error: 'subscription.endpoint required' }, hdrs, 400);
+  if (env.CRM_KV) {
+    const key = `push:${await sha('SHA-256', body.subscription.endpoint)}`;
+    try {
+      await env.CRM_KV.put(key, JSON.stringify({ subscription: body.subscription, userId: user.id, email: user.email, subscribedAt: new Date().toISOString() }));
+    } catch (_e) { return json({ error: 'Subscription storage unavailable — try again later' }, hdrs, 503); }
+  }
+  return json({ success: true, sendingConfigured: !!env.VAPID_PRIVATE_KEY }, hdrs);
+}
+
 async function ensureSchema(env) {
   const tables = [
     `CREATE TABLE IF NOT EXISTS inventory (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW())`,

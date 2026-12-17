@@ -1,4 +1,4 @@
-/* PriceSync v3.7.29 — eBay-only competitor pricing.
+/* PriceSync v3.7.30 — eBay-only competitor pricing.
    Refresh calls worker /ebay-prices (eBay Browse API, exact brand+part#
    match, price+shipping). Stats: median avg, low, high, n, date.
    No eBay keys on worker -> connect hint, no prices invented. */
@@ -8,14 +8,49 @@ function db(){try{return window.getDB()}catch(e){return null}}
 function save(d){if(window.saveDB)window.saveDB(d)}
 function toast(m,t){if(window.showToast)window.showToast(m,t||'success')}
 function brandFor(d,pn){var inv=d&&(d.inventory||[]).find(function(i){return i.partNumber===pn});return inv?(inv.brand||''):''}
-async function fetchEbay(pn,brand){
-  var tok='';try{tok=localStorage.getItem('partscommand_token')||sessionStorage.getItem('partscommand_token')||''}catch(e){}
-  var h={};if(tok)h.Authorization='Bearer '+tok;
-  var u='https://parts-command-api.techguruofficial.workers.dev/ebay-prices?partNumber='+encodeURIComponent(pn)+'&refresh=1';
+var API='https://parts-command-api.techguruofficial.workers.dev';
+function authHeaders(){var tok='';try{tok=localStorage.getItem('partscommand_token')||sessionStorage.getItem('partscommand_token')||''}catch(e){}
+  var h={};if(tok)h.Authorization='Bearer '+tok;return h}
+function specificError(status,data,pn){
+  if(status===401||status===403)return 'Session expired — sign in again, then Refresh eBay prices for '+pn;
+  if(status===429)return 'eBay rate limit — wait a minute, then Refresh '+pn;
+  if(data&&data.error&&data.error!=='Not found')return data.error+' ('+pn+')';
+  return 'eBay price service unavailable for '+pn+' (HTTP '+status+') — worker may need redeploy';
+}
+/* Fallback: deployed worker predating /ebay-prices 404s that route
+   (toast showed bare "Not found") while its /v1/market-price route —
+   the barcode-scan contract — already returns real eBay stats.
+   Map that shape onto the comparison stats; low/high stay null
+   (rendered —) when the old worker does not send them. */
+async function fetchMarketPrice(pn,brand){
+  var u=API+'/v1/market-price?partNumber='+encodeURIComponent(pn);
   if(brand)u+='&brand='+encodeURIComponent(brand);
-  var r=await fetch(u,{headers:h});
-  var data=await r.json().catch(function(){return{}});
-  if(!r.ok)throw new Error(data.error||('eBay fetch failed: '+r.status));
+  var r=await fetch(u,{headers:authHeaders()});
+  var d=await r.json().catch(function(){return{}});
+  if(!r.ok)throw new Error(specificError(r.status,d,pn));
+  var n=Number(d.count)||0,avg=Number(d.median!=null?d.median:d.average)||0;
+  if(!n||!avg)return {configured:d.configured!==false,stats:null,listings:[],fetchedAt:new Date().toISOString()};
+  var now=new Date();
+  return {configured:true,listings:[],fetchedAt:now.toISOString(),source:'ebay-market-price',
+    stats:{avg:avg,mean:Number(d.average)||avg,
+      low:Number(d.low)>0?Number(d.low):null,high:Number(d.high)>0?Number(d.high):null,
+      n:n,date:d.date||now.toISOString().slice(0,10),fetchedAt:now.toISOString()}};
+}
+async function fetchEbay(pn,brand){
+  var u=API+'/ebay-prices?partNumber='+encodeURIComponent(pn)+'&refresh=1';
+  if(brand)u+='&brand='+encodeURIComponent(brand);
+  var r,data;
+  try{r=await fetch(u,{headers:authHeaders()});data=await r.json().catch(function(){return{}})}
+  catch(e){return fetchMarketPrice(pn,brand)}
+  if(r.ok&&data.stats)return data;
+  // Old worker (404 Not found) or strict exact-filter zero: the
+  // market-price route uses the broader query that found real data.
+  if(r.status===404||(r.ok&&data.configured&&!data.stats)){
+    var fb=await fetchMarketPrice(pn,brand);
+    if(fb.stats||r.status===404)return fb;
+    return data;
+  }
+  if(!r.ok)throw new Error(specificError(r.status,data,pn));
   return data;
 }
 function apply(row,data){

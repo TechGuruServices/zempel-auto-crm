@@ -25,3 +25,8 @@ test('stats median/mean/range/n/date, empty null',()=>{
  assert.deepEqual([s.avg,s.low,s.high,s.n,s.date],[89.39,88.79,89.99,2,'2026-12-15']);
  assert.equal(ebayStats([]),null);
 });
+test('brand omitted from titles: exact part# fallback, not zero (515063 regression)',()=>{
+ const p={itemSummaries:[item('515063 Wheel Bearing Hub Assembly',102.45),item('Front Hub 515063 New',123.98)]};
+ const l=exactEbayListings(p,'515063','MOOG');
+ assert.equal(l.length,2); assert.equal(ebayStats(l).n,2);
+});
